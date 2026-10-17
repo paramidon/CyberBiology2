@@ -27,20 +27,39 @@ class DeterminismTest
 	static final int GENERATIONS = 3000;
 
 	/*
-	 * Ожидаемый хеш мира после GENERATIONS поколений.
+	 * Ожидаемый хеш мира после GENERATIONS поколений с исправлениями правил (World.fixedRules = true, по умолчанию).
 	 *
-	 * Как обновить, когда правила симуляции изменены СПЕЦИАЛЬНО (T7, T8, ...):
+	 * Хеш изменился в T7 (было 0x9213a57715eeab3b, это значение теперь OLD_RULES_HASH). Причины, все внутри флага:
+	 *   - гены 31 (посмотреть в абсолютном направлении) и 49 (генная атака) раньше не были назначены и работали
+	 *     как безусловный переход; теперь выполняются;
+	 *   - goGreen: зелень ограничивалась 255 по проверке, где num учитывался дважды;
+	 *   - botEat: здоровье не уходит ниже нуля после платы за попытку (раньше отрицательное здоровье давало
+	 *     жертве лишние минералы); минералы жертвы вычитаются один раз (второй раз значение и так перезаписывалось).
+	 *
+	 * Как обновить, когда правила симуляции изменены СПЕЦИАЛЬНО (T8, ...):
 	 *   1. Запустите тест: он упадет и напечатает "actual = 0x...".
 	 *   2. Убедитесь, что изменение осознанное, и скопируйте новое значение сюда.
 	 *   3. Объясните причину смены хеша в сообщении коммита.
 	 * Если вы НЕ меняли правила (рефакторинг, оптимизация), а хеш изменился, значит
 	 * вы незаметно изменили поведение: это надо исправить, а не обновлять хеш.
 	 */
-	static final long EXPECTED_HASH = 0x9213a57715eeab3bL;
+	static final long EXPECTED_HASH = 0x14a3375a2525de11L;
+
+	/**
+	 * Хеш по прежним правилам (World.fixedRules = false), каким он был до T7. Должен воспроизводиться
+	 * без изменений: при выключенном флаге поведение симуляции не меняется.
+	 */
+	static final long OLD_RULES_HASH = 0x9213a57715eeab3bL;
 
 	static World run(long seed)
 	{
+		return run(seed, true);
+	}
+
+	static World run(long seed, boolean fixedRules)
+	{
 		World world = new World(null, WIDTH, HEIGHT, seed);
+		world.fixedRules = fixedRules;
 		world.generateAdam();
 		world.runHeadless(GENERATIONS);
 		return world;
@@ -53,6 +72,15 @@ class DeterminismTest
 		long actual = WorldHash.of(world);
 		assertEquals(EXPECTED_HASH, actual,
 				() -> String.format("хеш мира изменился: actual = 0x%016xL (см. комментарий у EXPECTED_HASH)", actual));
+	}
+
+	@Test
+	void oldRulesReproducedWithFlagOff()
+	{
+		World world = run(SEED, false);
+		long actual = WorldHash.of(world);
+		assertEquals(OLD_RULES_HASH, actual,
+				() -> String.format("прежние правила (fixedRules = false) изменились: actual = 0x%016xL", actual));
 	}
 
 	@Test

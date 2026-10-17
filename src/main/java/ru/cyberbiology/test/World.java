@@ -53,6 +53,14 @@ public class World implements IWorld
 	 */
 	WorldParams params = WorldParams.defaults();
 
+	/**
+	 * Исправления правил (T7): генные команды 31 и 49, botEat (здоровье и минералы жертвы не уходят ниже нуля,
+	 * минералы жертвы вычитаются один раз), goGreen (верхний предел зелени 255).
+	 * true - исправленные правила (по умолчанию); false - прежнее поведение, при котором хеш
+	 * {@code DeterminismTest} совпадает со значением до T7. Менять до запуска или в потоке мира через {@link #enqueue(Consumer)}.
+	 */
+	public boolean fixedRules = true;
+
 	/** Единственный генератор случайных чисел мира. Используется только потоком мира. */
 	private SplittableRandom random;
 	private long seed;

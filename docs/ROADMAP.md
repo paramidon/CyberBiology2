@@ -25,7 +25,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T4 | Legend / map of the squares (colour key + depth zones overlay) | Sonnet 5.5 | T3 | ☑ |
 | T5 | World lifecycle: reset / new world, load snapshot into the live world | Sonnet 5.5 | T1 | ☑ |
 | T6 | Editing tools: inspect panel, erase, place organic/bot, brush | Sonnet 5.5 | T3, T4 | ☐ |
-| T7 | Rule bug fixes (genes 31/49, `botEat`, `goGreen`, clamps) behind a flag | Haiku 5.5 | T2 | ☐ |
+| T7 | Rule bug fixes (genes 31/49, `botEat`, `goGreen`, clamps) behind a flag | Haiku 5.5 | T2 | ☑ |
 | T8 | Organic matter: `LV_ORGANIC_HOLD`, decay, alternate scan order | Sonnet 5.5 | T2, T7 | ☐ |
 | T9 | World parameters (config file + dialog) | Sonnet 5.5 | T1 | ☑ |
 | T10 | Seasons / day-night sun cycle | Haiku 5.5 | T9 | ☐ |
@@ -449,6 +449,13 @@ Only do this if full worlds are still too slow after T8 and T13.
 - Predator / photosynthesizer / mineral share = dominant colour channel (ties: green, then red).
 - `ViewLineage` colours bots by genome hash (identical genome = identical colour; a mutant gets an unrelated colour). TODO after T4 is merged: replace `ViewLineage.getLegendDescription()` with `IView.getLegend()`.
 
+## T7 notes
+
+- `World.fixedRules` (default `true`, not in `WorldParams`: it is not a numeric rule parameter and a boolean row would need dialog support). `Bot.step()` reads it once per step and picks the gene table: `Bot.geneController` (with 31 and 49) or `Bot.geneControllerOld`. `botEat`, `goGreen` read the flag at their call. With the flag off the old hash `0x9213a57715eeab3b` is reproduced (`DeterminismTest.oldRulesReproducedWithFlagOff`); with it on, the hash is `0x14a3375a2525de11`.
+- The victim's double mineral subtraction in `botEat` was a dead write: the victim's minerals are set again on the last line of the same branch, so the result never differed. The fix changes only the write itself. The backlog claim that victim minerals can go negative is not reachable from that code (checked by reading, not by a run): with health ≥ 0 the final value is positive, and a negative health makes it larger.
+- Not changed on purpose: `isHealthGrow` (10) vs `botEatSun` (11) belongs to T10 (seasons). Eating at `health ≤ 0` (the bot still eats after its health went negative in the same step) is still in the backlog: the health clamp only stops negative numbers, not the eat itself.
+- The inspector / playback tooltips (`MainWindow`, `PlayerWindow`) read `Bot.geneController`, so they describe 31 and 49 even when the flag is off.
+
 ## Backlog
 
 Add issues found during tasks here, with a short description and the file/line.
@@ -457,6 +464,7 @@ Add issues found during tasks here, with a short description and the file/line.
 - **Double buffer can tear.** `AbstractView` alternates two buffers, but the worker can render twice before the EDT shows the first one and overwrite the image being drawn. Only visible as a rare glitch; T3's time-based frame pacing (~30 ms) makes it rarer (not fixed: rapid Step clicks or edits can still render twice in a row). A proper fix is a hand-off (render only after the EDT has taken the previous frame).
 - **`PlayerWindow` tooltip reads the matrix on the EDT** while the playback thread replaces it every frame (`PlayerWindow.CustomListener`). Harmless for display, but racy.
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
+  - T7 (done): `isHealthGrow` 10 vs `botEatSun` 11 is deliberately **not** changed (T10 owns the sun formulas). The health clamp in `botEat` is done; the eat at `health ≤ 0` is not.
 - **Benchmark has its own dump format** (`Bench.write/load`, gzip). It could use `RecordManager.writeSnapshot` + `SnapshotReader` now (T5 made them work without a window), but that would change the file format and the Bench numbers' baseline, so it was left alone.
 - **Snapshot does not store the RNG state or the generation counter.** Loading a snapshot starts at generation 0 with a fresh seed (shown in the status bar), so "snapshot -> continue" is reproducible from the file plus that seed, but not identical to the run that produced the snapshot. A v1 format with seed/generation/RNG state would fix it.
 - **Playback errors are only printed to stderr** (`PlaybackManager`, `PlayerWindow` has no error UI); a corrupt recording just stops.

@@ -1,6 +1,8 @@
 package ru.cyberbiology.test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -221,7 +223,151 @@ class GeneTest
 		assertEquals(0, a.isRelative(a, organic));
 	}
 
-	/** Любой другой бот в мире, кроме заданного. */
+	// ---------------------- исправления T7 (World.fixedRules = true / false) ----------------------
+
+    static final byte LOOK_ABSOLUTE = 31;
+    static final byte GENE_ATTACK = 49;
+
+    static World newWorld(boolean fixedRules)
+    {
+        World world = newWorld();
+        world.fixedRules = fixedRules;
+        return world;
+    }
+
+    /** Бот смотрит вправо командой 31; адрес перехода 10 в mind[2]; остальные команды - 63 (не назначена). */
+    static Bot lookRightGenome(World world)
+    {
+        Bot bot = put(world, 5, 50, 500, Bot.LV_ALIVE);
+        Arrays.fill(bot.mind, (byte) 63);
+        bot.mind[0] = LOOK_ABSOLUTE;
+        bot.mind[1] = 3; // абсолютное направление 3 = вправо (x+1)
+        bot.mind[2] = 10;
+        return bot;
+    }
+
+    @Test
+    void lookAbsoluteIsRegisteredWithFixedRules()
+    {
+        World world = newWorld(true);
+        Bot bot = lookRightGenome(world);
+        world.runHeadless(1);
+        // справа пусто (2): адрес прыгает на mind[2] = 10; команда 63 не назначена: адрес + 63 -> 9
+        assertEquals(9, bot.adr);
+    }
+
+    @Test
+    void lookAbsoluteIsJustAJumpWithOldRules()
+    {
+        World world = newWorld(false);
+        Bot bot = lookRightGenome(world);
+        world.runHeadless(1);
+        // без обработчика команда 31 - безусловный переход на 31
+        assertEquals(31, bot.adr);
+    }
+
+    /** Атакующий и сосед "перед" ним (относительное направление 0 - клетка слева-сверху), геном атакующего - атака 49. */
+    static Bot[] attackPair(World world)
+    {
+        Bot attacker = put(world, 5, 50, 500, Bot.LV_ALIVE);
+        Bot victim = put(world, 4, 49, 500, Bot.LV_ALIVE);
+        attacker.mind[0] = GENE_ATTACK;
+        return new Bot[] {attacker, victim};
+    }
+
+    @Test
+    void geneAttackChangesVictimGenomeWithFixedRules()
+    {
+        World world = newWorld(true);
+        Bot[] pair = attackPair(world);
+        Bot attacker = pair[0];
+        Bot victim = pair[1];
+        byte[] before = victim.mind.clone();
+        world.runHeadless(1);
+        assertFalse(Arrays.equals(before, victim.mind), "геном соседа должен измениться");
+        assertEquals(1, attacker.adr); // атака завершает ход, адрес +1
+    }
+
+    @Test
+    void geneAttackIsJustAJumpWithOldRules()
+    {
+        World world = newWorld(false);
+        Bot[] pair = attackPair(world);
+        Bot attacker = pair[0];
+        Bot victim = pair[1];
+        byte[] before = victim.mind.clone();
+        world.runHeadless(1);
+        assertArrayEquals(before, victim.mind);
+        assertEquals(GENE_ATTACK, attacker.adr); // безусловный переход на 49
+    }
+
+    @Test
+    void goGreenIsCappedAt255WithFixedRules()
+    {
+        World world = newWorld(true);
+        Bot bot = new Bot(world);
+        bot.goGreen(bot, 200);
+        assertEquals(200, bot.c_green, "200 < 255: без ограничения");
+        bot.goGreen(bot, 100);
+        assertEquals(255, bot.c_green, "300 -> 255");
+    }
+
+    @Test
+    void goGreenCapsEarlyWithOldRules()
+    {
+        World world = newWorld(false);
+        Bot bot = new Bot(world);
+        bot.goGreen(bot, 200);
+        // старая проверка "c_green + num > 255" срабатывала уже при 200 + 200
+        assertEquals(255, bot.c_green);
+    }
+
+    /** Атакующий ест соседа справа (здоровье 50); возвращает соседа. */
+    static Bot eatRightVictim(World world, int attackerHealth, int attackerMineral, int victimMineral)
+    {
+        Bot attacker = put(world, 5, 50, attackerHealth, Bot.LV_ALIVE);
+        attacker.mineral = attackerMineral;
+        attacker.mind[0] = EAT_ABSOLUTE;
+        attacker.mind[1] = 3; // вправо
+        Bot victim = put(world, 6, 50, 50, Bot.LV_ALIVE);
+        victim.mineral = victimMineral;
+        return victim;
+    }
+
+    @Test
+    void eatDoesNotLeaveNegativeHealthWithFixedRules()
+    {
+        World world = newWorld(true);
+        // здоровье 2 - плата 4 -> 0, а не -2; поэтому жертве не достается лишних минералов
+        Bot victim = eatRightVictim(world, 2, 0, 100);
+        world.runHeadless(1);
+        assertEquals(100, victim.mineral);
+    }
+
+    @Test
+    void eatWithNegativeHealthGivesVictimExtraMineralsWithOldRules()
+    {
+        World world = newWorld(false);
+        Bot victim = eatRightVictim(world, 2, 0, 100);
+        world.runHeadless(1);
+        // старое: 100 - (-2 / 2) = 101
+        assertEquals(101, victim.mineral);
+    }
+
+    @Test
+    void fightLeavesVictimMineralsReducedOnceOnBothRules()
+    {
+        // минералы: атакующий 10, жертва 100 -> жертва 90 после боя; здоровье 20 - 4 = 16 -> 90 - 16 / 2 = 82
+        for (boolean fixed : new boolean[] {true, false})
+        {
+            World world = newWorld(fixed);
+            Bot victim = eatRightVictim(world, 20, 10, 100);
+            world.runHeadless(1);
+            assertEquals(82, victim.mineral, "fixedRules = " + fixed);
+        }
+    }
+
+    /** Любой другой бот в мире, кроме заданного. */
 	private static Bot findOther(World world, Bot except)
 	{
 		for (Bot[] column : world.matrix)
