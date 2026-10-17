@@ -134,6 +134,34 @@ class SnapshotTest
 		assertThrows(IOException.class, () -> target.loadSnapshot(notAZip, 1));
 	}
 
+	/** Команда генома вне 0..63 (или такой же адрес/направление) уронила бы мир на первом ходе: файл отклоняется целиком. */
+	@Test
+	void invalidBotValuesAreRejected() throws IOException
+	{
+		World target = new World(null, 30, 20, 1);
+		target.generateAdam();
+		long before = WorldHash.of(target);
+		String[] cases = { "mind", "adr", "direction", "alive" };
+		for (String field : cases)
+		{
+			World source = new World(null, 30, 20, 1);
+			source.generateAdam();
+			Bot adam = source.matrix[source.width / 2][source.height / 2];
+			assertNotNull(adam);
+			switch (field)
+			{
+				case "mind" -> adam.mind[10] = 64;
+				case "adr" -> adam.adr = -1;
+				case "direction" -> adam.direction = 8;
+				default -> adam.alive = 7;
+			}
+			File bad = new File(dir, field + SnapshotReader.SNAPSHOT_SUFFIX);
+			new RecordManager(source).writeSnapshot(bad);
+			assertThrows(IOException.class, () -> target.loadSnapshot(bad, 1), field);
+			assertEquals(before, WorldHash.of(target), field);
+		}
+	}
+
 	@Test
 	void resetWorldStartsOverWithGivenSizeAndSeed()
 	{
