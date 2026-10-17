@@ -17,6 +17,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
 
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
@@ -26,6 +28,7 @@ import javax.swing.ButtonGroup;
 import javax.swing.InputMap;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
@@ -42,10 +45,12 @@ import javax.swing.ToolTipManager;
 // Тест
 // Основной класс программы.
 import javax.swing.WindowConstants;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 import ru.cyberbiology.test.prototype.IWindow;
 import ru.cyberbiology.test.prototype.gene.IBotGeneController;
 import ru.cyberbiology.test.prototype.view.IView;
+import ru.cyberbiology.test.record.v0.SnapshotReader;
 import ru.cyberbiology.test.util.ProjectProperties;
 import ru.cyberbiology.test.view.LegendPanel;
 import ru.cyberbiology.test.view.MapOverlay;
@@ -61,7 +66,7 @@ public class MainWindow extends JFrame implements IWindow
 	public static final int BOTW	= World.BOTW;
 	public static final int BOTH	= World.BOTH;
 
-    public static World world;
+    public World world;
 
     public JLabel generationLabel = new JLabel(" Generation: 0 ");
     public JLabel populationLabel = new JLabel(" Population: 0 ");
@@ -186,6 +191,7 @@ public class MainWindow extends JFrame implements IWindow
         JMenuBar menuBar = new JMenuBar();
 
         JMenu fileMenu = new JMenu("File");
+        addWorldMenuItems(fileMenu);
 
         runItem = new JMenuItem("Запустить");
         fileMenu.add(runItem);
@@ -339,15 +345,108 @@ public class MainWindow extends JFrame implements IWindow
     {
     	if(world==null)
     	{
-    		// рамка вокруг мира занимает 2 пикселя, иначе крайний столбец/строка обрезаются
-        	int width = Math.max((paintPanel.getWidth()-2)/BOTW, 1);// Ширина доступной части экрана для рисования карты
-        	int height = Math.max((paintPanel.getHeight()-2)/BOTH, 1);// Боты 4 пикселя
-        	world = new World(window,width,height);
+        	world = new World(window,panelWorldWidth(),panelWorldHeight());
         	world.setTargetGenerationsPerSecond(speedGps());
         	world.generateAdam();
-        	seedLabel.setText(" Сид: " + world.getSeed());
         	world.requestPaint();
     	}
+    }
+    /** Ширина мира в клетках, помещающегося в панель (рамка вокруг мира занимает 2 пикселя, иначе крайний столбец обрезается) */
+    int panelWorldWidth()
+    {
+    	return Math.max((paintPanel.getWidth()-2)/BOTW, 1);// Ширина доступной части экрана для рисования карты
+    }
+    /** Высота мира в клетках, помещающегося в панель */
+    int panelWorldHeight()
+    {
+    	return Math.max((paintPanel.getHeight()-2)/BOTH, 1);// Боты 4 пикселя
+    }
+    // ======================= жизненный цикл мира: новый мир, загрузка снимка =======================
+    /** Пункты «Новый мир» и «Загрузить снимок в мир» в начало меню. */
+    void addWorldMenuItems(JMenu menu)
+    {
+    	JMenuItem newWorldItem = new JMenuItem("Новый мир");
+    	newWorldItem.addActionListener(e -> newWorldAction());
+    	menu.add(newWorldItem);
+    	JMenuItem loadSnapshotItem = new JMenuItem("Загрузить снимок в мир");
+    	loadSnapshotItem.addActionListener(e -> loadSnapshotAction());
+    	menu.add(loadSnapshotItem);
+    	menu.addSeparator();
+    }
+    /** Новый мир по размеру панели с одним Адамом; зерно спрашиваем (пусто - случайное). Мир остается на паузе. Вызывать в EDT. */
+    void newWorldAction()
+    {
+    	String text = JOptionPane.showInputDialog(this, "Зерно генератора случайных чисел (пусто - случайное):", "Новый мир", JOptionPane.QUESTION_MESSAGE);
+    	if(text==null) return;// отмена
+    	long seed;
+    	text = text.trim();
+    	if(text.isEmpty())
+    		seed = System.currentTimeMillis();
+    	else
+    	{
+    		try
+    		{
+    			seed = Long.parseLong(text);
+    		}catch(NumberFormatException ex)
+    		{
+    			showError("Зерно должно быть целым числом: " + text);
+    			return;
+    		}
+    	}
+    	if(!finishRecordingBeforeReplace()) return;
+    	ensureWorld();
+    	int width = panelWorldWidth(), height = panelWorldHeight();
+    	world.pause();
+    	world.enqueue(w -> w.resetWorld(width, height, seed));
+    	refreshControls();
+    }
+    /** Загрузка снимка (*.frame.cb.zip) в живой мир; размер мира становится размером снимка, мир остается на паузе. Вызывать в EDT. */
+    void loadSnapshotAction()
+    {
+    	String dirName = getFileDirectory();
+    	JFileChooser chooser = new JFileChooser(new File(dirName==null||dirName.isEmpty() ? "." : dirName));
+    	chooser.setDialogTitle("Загрузить снимок в мир");
+    	chooser.setFileFilter(new FileNameExtensionFilter("Снимок мира (*" + SnapshotReader.SNAPSHOT_SUFFIX + ")", SnapshotReader.SNAPSHOT_SUFFIX.substring(1)));
+    	if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION) return;
+    	File file = chooser.getSelectedFile();
+    	if(!finishRecordingBeforeReplace()) return;
+    	ensureWorld();
+    	SnapshotReader.Snapshot snapshot;
+    	try
+    	{
+    		// читаем до любых изменений: если файл плохой, идущий мир не страдает
+    		snapshot = SnapshotReader.readSnapshot(file, world);
+    	}catch(IOException ex)
+    	{
+    		showError("Не удалось загрузить снимок " + file.getName() + ": " + ex.getMessage());
+    		return;
+    	}
+    	long seed = System.currentTimeMillis();// состояние генератора в снимок не входит
+    	world.pause();
+    	world.enqueue(w -> w.applySnapshot(snapshot, seed));
+    	refreshControls();
+    }
+    /** Если идет запись, предлагает остановить и сохранить ее (размер мира сменится). false - пользователь отказался или запись не сохранилась. */
+    boolean finishRecordingBeforeReplace()
+    {
+    	if(world==null || !world.isRecording()) return true;
+    	int answer = JOptionPane.showConfirmDialog(this, "Идет запись. Остановить и сохранить ее перед заменой мира?", "Запись", JOptionPane.YES_NO_OPTION);
+    	if(answer!=JOptionPane.YES_OPTION) return false;
+    	world.stopRecording();
+    	if(!world.awaitRecordingSaved(10_000))
+    	{
+    		showError("Запись не успела сохраниться, мир не заменен");
+    		return false;
+    	}
+    	recordItem.setText("Начать запись");
+    	return true;
+    }
+    /** Сообщение об ошибке в диалоге (и в stderr). Можно вызывать из любого потока. */
+    @Override
+    public void showError(String message)
+    {
+    	System.err.println(message);
+    	SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, message, "Ошибка", JOptionPane.ERROR_MESSAGE));
     }
     /** Целевая скорость для выбранного множителя, поколений в секунду */
     double speedGps()
@@ -648,6 +747,7 @@ public class MainWindow extends JFrame implements IWindow
     	String population = " Population: " + world.population;
     	String organic = " Organic: " + world.organic;
     	String recorderBuffer = " Buffer: " + world.recorder.getBufferSize();
+    	String seedText = " Сид: " + world.getSeed();
         Runtime runtime = Runtime.getRuntime();
         long memory = runtime.totalMemory() - runtime.freeMemory();
         String memoryText = " Memory MB: " + (memory/(1024L * 1024L));
@@ -665,6 +765,7 @@ public class MainWindow extends JFrame implements IWindow
 	        memoryLabel.setText(memoryText);
 	        frameSavedCounterLabel.setText(frameSaved);
 	        frameSkipSizeLabel.setText(frameSkip);
+	        seedLabel.setText(seedText);
 	        if(!recording)
 	        	recordItem.setText("Начать запись");
 	        refreshControls();

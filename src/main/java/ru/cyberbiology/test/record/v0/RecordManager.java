@@ -3,7 +3,6 @@ package ru.cyberbiology.test.record.v0;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -18,6 +17,7 @@ import ru.cyberbiology.test.prototype.IBot;
 import ru.cyberbiology.test.prototype.IWorld;
 import ru.cyberbiology.test.prototype.record.AbstractRecordManager;
 import ru.cyberbiology.test.prototype.record.IFrame;
+import ru.cyberbiology.test.util.ProjectProperties;
 /**
 
 * @author Nickolay
@@ -46,7 +46,7 @@ public class RecordManager extends AbstractRecordManager
 	{
 		try
 		{
-			String dirName	= getWorld().getProperties().getFileDirectory();
+			String dirName	= getFileDirectory();
 			new File(dirName).mkdirs();
 			
 			//Создаем временный файл с данными
@@ -125,35 +125,48 @@ public class RecordManager extends AbstractRecordManager
 			//file=null;
 			thread	= null;
 			
-		} catch (FileNotFoundException e)
-		{
-			// TODO Auto-generated catch block
-			e.printStackTrace();
 		} catch (IOException e)
 		{
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			getWorld().reportError("Не удалось сохранить запись: " + e);
 		} catch (InterruptedException e)
 		{
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			Thread.currentThread().interrupt();
+			getWorld().reportError("Сохранение записи прервано");
 		}
+	}
+	/** Директория для файлов; без окна (тесты, бенчмарк) и без настройки - текущая (пустая строка). */
+	private String getFileDirectory()
+	{
+		ProjectProperties properties	= getWorld().getProperties();
+		return properties==null ? "" : properties.getFileDirectory();
 	}
 	@Override
 	public void makeSnapShot()
 	{
 		try
 		{
-			String dirName	= getWorld().getProperties().getFileDirectory();
+			String dirName	= getFileDirectory();
 			new File(dirName).mkdirs();
 			
-			//Создаем временный файл с данными
 			String fileName = formatter.format(new Date())+"";
-			file	= new File(dirName+fileName+".frame.cb.zip");
-			ZipOutputStream fileout	= new ZipOutputStream(new FileOutputStream(file));
+			writeSnapshot(new File(dirName+fileName+SnapshotReader.SNAPSHOT_SUFFIX));
+		} catch (IOException e)
+		{
+			getWorld().reportError("Не удалось сохранить снимок: " + e);
+		}
+	}
+	/**
+	 * Записывает снимок мира в файл (формат читает {@link SnapshotReader}).
+	 * Вызывать в потоке мира (между поколениями) или для мира без запущенного потока.
+	 */
+	public void writeSnapshot(File target) throws IOException
+	{
+		file	= target;
+		try (ZipOutputStream fileout	= new ZipOutputStream(new FileOutputStream(target)))
+		{
 			fileout.putNextEntry(new ZipEntry("data"));
 			
-			DataOutputStream out = new DataOutputStream(fileout);;
+			DataOutputStream out = new DataOutputStream(fileout);
 			
 			// Версия 
 			out.writeInt(getVersion());
@@ -180,16 +193,7 @@ public class RecordManager extends AbstractRecordManager
 			out.writeInt(0);// Следующий фрейм размером 0 - больше данных нет, конец записи
 			
 			fileout.closeEntry();
-			out.close();
-			
-		} catch (FileNotFoundException e)
-		{
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		} catch (IOException e)
-		{
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			out.flush();
 		}
 	}
 	class Frame implements IFrame

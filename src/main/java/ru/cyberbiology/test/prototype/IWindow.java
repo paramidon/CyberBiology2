@@ -12,4 +12,10 @@ public interface IWindow
 
 	public ProjectProperties getProperties();
 
+	/** Показать пользователю сообщение об ошибке. Можно вызывать из любого потока. */
+	public default void showError(String message)
+	{
+		System.err.println(message);
+	}
+
 }

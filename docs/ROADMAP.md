@@ -23,7 +23,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T2 | Tests: determinism test + benchmark harness | Sonnet 5.5 | T1 | ☑ |
 | T3 | Speed panel + hotkeys (`Space`, `[`, `]`), time-based rendering | Sonnet 5.5 | T1 | ☑ |
 | T4 | Legend / map of the squares (colour key + depth zones overlay) | Sonnet 5.5 | T3 | ☑ |
-| T5 | World lifecycle: reset / new world, load snapshot into the live world | Sonnet 5.5 | T1 | ☐ |
+| T5 | World lifecycle: reset / new world, load snapshot into the live world | Sonnet 5.5 | T1 | ☑ |
 | T6 | Editing tools: inspect panel, erase, place organic/bot, brush | Sonnet 5.5 | T3, T4 | ☐ |
 | T7 | Rule bug fixes (genes 31/49, `botEat`, `goGreen`, clamps) behind a flag | Haiku 5.5 | T2 | ☐ |
 | T8 | Organic matter: `LV_ORGANIC_HOLD`, decay, alternate scan order | Sonnet 5.5 | T2, T7 | ☐ |
@@ -434,6 +434,14 @@ Only do this if full worlds are still too slow after T8 and T13.
 - `MainWindow` hook-up is one method, `installLegend(Container)` (called once in the constructor), plus one line in `paintPanel.paint` and one in `setView`. The cell coordinates under the cursor are shown at the right end of the toolbar (the status bar is already too wide for 1366 px screens).
 - Zones drawn: sun reaches zero at `ceil((11+t)·h/15)` for mineral tiers t=0/1/2 (solid/dashed), minerals +1/+2/+3 per turn at `h/2`, `h/6·4`, `h/6·5` (integer division, as in the code).
 
+## T5 notes
+
+- Menu «File»: «Новый мир» (asks for a seed, blank = random; world sized to the panel, one Adam) and «Загрузить снимок в мир» (`*.frame.cb.zip`). Both pause the world, go through `world.enqueue` and replace the content of the **same** `World` object in place (`World.resetWorld(w, h, seed)`, `World.applySnapshot(snapshot, seed)` / `loadSnapshot(file, seed)`), so the worker, `MainWindow.world`, speed and toolbar survive. If a recording is running the user is asked to stop and save it first.
+- `record/v0/SnapshotReader` is the shared reader (`readHeader`, `readFrame`, `readSnapshot`); `PlaybackManager` uses it too. `readSnapshot` reads and validates the whole file before the world is touched, so a bad file leaves the world as it was. `RecordManager.writeSnapshot(File)` is the matching writer and works without a window (tests).
+- After a snapshot load the generation counter is 0 and the seed is new (the RNG state is not in the file). The seed label is refreshed on every frame.
+- Errors: `IWorld.reportError(msg)` -> `IWindow.showError(msg)` (`MainWindow` shows a dialog and prints to stderr; any thread). Used by `RecordManager.save/makeSnapShot` and by the load action. `World.getProperties()` is still `null` without a window; `RecordManager` now handles that (uses the current directory).
+- `World.runWorker`: when an edit that was applied in this iteration paused the world, the already-decided generation is skipped (otherwise "pause + load" ran one extra generation). Covered by `SnapshotTest.loadIntoRunningWorldStaysAtSnapshot`.
+
 ## Backlog
 
 Add issues found during tasks here, with a short description and the file/line.
@@ -441,10 +449,11 @@ Add issues found during tasks here, with a short description and the file/line.
 - **Recorder back-pressure blocks the world worker.** `AbstractRecordManager.stopFrame()` sleeps in a loop while the frame buffer is full, on the world thread and inside a `synchronized` method, so pause/edits wait for the disk. Better: drop/skip frames or raise `frameSkipSize` automatically (the TODO in that class).
 - **Double buffer can tear.** `AbstractView` alternates two buffers, but the worker can render twice before the EDT shows the first one and overwrite the image being drawn. Only visible as a rare glitch; T3's time-based frame pacing (~30 ms) makes it rarer (not fixed: rapid Step clicks or edits can still render twice in a row). A proper fix is a hand-off (render only after the EDT has taken the previous frame).
 - **`PlayerWindow` tooltip reads the matrix on the EDT** while the playback thread replaces it every frame (`PlayerWindow.CustomListener`). Harmless for display, but racy.
-- **`MainWindow.world` is `static`**, so only one live world can exist; T5 (new world) should make it an instance field.
-- **Recording/snapshot files are written to `FileDirectory + name`** with no check that the directory is writable; errors are only printed to stderr (`RecordManager.save`, `makeSnapShot`). The UI should report them.
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
-- **Headless world has no `ProjectProperties`.** `World.getProperties()` returns `null` when `window == null`, so `RecordManager.save/makeSnapShot` throw NPE in tests/benchmark. The benchmark therefore uses its own dump format (`Bench.write/load`); T5 may unify it with the snapshot reader.
+- **Benchmark has its own dump format** (`Bench.write/load`, gzip). It could use `RecordManager.writeSnapshot` + `SnapshotReader` now (T5 made them work without a window), but that would change the file format and the Bench numbers' baseline, so it was left alone.
+- **Snapshot does not store the RNG state or the generation counter.** Loading a snapshot starts at generation 0 with a fresh seed (shown in the status bar), so "snapshot -> continue" is reproducible from the file plus that seed, but not identical to the run that produced the snapshot. A v1 format with seed/generation/RNG state would fix it.
+- **Playback errors are only printed to stderr** (`PlaybackManager`, `PlayerWindow` has no error UI); a corrupt recording just stops.
+- **Loading a snapshot bigger than the window** keeps the full world size, but the map panel only shows the part that fits (no scroll/zoom; T15 or a later task).
 - **Bench/test commands (T2):** `gradlew test`; `gradlew bench --args="dump"` then `gradlew bench --args="run"` (details in the javadoc of `Bench`). Timing noise on a loaded machine is up to +-20%, compare the best of N runs.
 - **Legend vs. world size (T4):** the world is created to fit the paint panel at the first run/step. If the user hides the legend, starts the world and shows the legend again, the right strip of the world is hidden under the legend (not resized). Fixed for good by T5 (new world sized to the panel). The zones overlay does not draw the extra +4 per multicell link of `botEatSun`, and the legend/overlay are not in `PlayerWindow`.
 - **`[`/`]` bound to `VK_OPEN/CLOSE_BRACKET`**: on layouts where the bracket needs AltGr/Shift (e.g. German) the hotkeys may not fire; the toolbar buttons still work.
