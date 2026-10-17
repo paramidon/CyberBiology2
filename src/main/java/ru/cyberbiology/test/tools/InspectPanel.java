@@ -10,6 +10,7 @@ import java.util.Arrays;
 
 import javax.swing.AbstractListModel;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListSelectionModel;
 import javax.swing.JLabel;
@@ -56,6 +57,8 @@ public final class InspectPanel extends JPanel
 			return index < 0 || index >= model.getSize() ? null : model.getElementAt(index).substring(2);
 		}
 	};
+	private final JButton editButton = new JButton("Редактировать геном");
+	private Runnable editHandler;
 	private int shownAdr = -1;
 	private int shownX = -1;
 	private int shownY = -1;
@@ -98,6 +101,16 @@ public final class InspectPanel extends JPanel
 		JScrollPane scroll = new JScrollPane(list);
 		scroll.setBorder(BorderFactory.createTitledBorder("Геном (► - текущая команда)"));
 		add(scroll, BorderLayout.CENTER);
+
+		editButton.setEnabled(false);
+		editButton.setFocusable(false);
+		editButton.setToolTipText("Открыть редактор генома выбранного живого бота; изменения идут в мир через очередь правок");
+		editButton.addActionListener(e ->
+		{
+			if (editHandler != null)
+				editHandler.run();
+		});
+		add(editButton, BorderLayout.SOUTH);
 		setPreferredSize(new Dimension(280, 100));
 	}
 
@@ -105,6 +118,18 @@ public final class InspectPanel extends JPanel
 	public int[] markedCell()
 	{
 		return markX < 0 ? null : new int[] {markX, markY};
+	}
+
+	/** Что делает кнопка «Редактировать геном» (EDT); ставит {@link ToolPalette} */
+	public void setEditHandler(Runnable handler)
+	{
+		editHandler = handler;
+	}
+
+	/** Выбранный живой бот или {@code null}. Только для потока мира. */
+	Bot trackedLiveBot()
+	{
+		return tracked != null && tracked.alive == Bot.LV_ALIVE ? tracked : null;
 	}
 
 	// ====================== вызывается в EDT ======================
@@ -187,6 +212,7 @@ public final class InspectPanel extends JPanel
 	{
 		markX = x;
 		markY = y;
+		editButton.setEnabled(info != null && info.alive() == Bot.LV_ALIVE);
 		if (info == null)
 		{
 			setSummary(note);

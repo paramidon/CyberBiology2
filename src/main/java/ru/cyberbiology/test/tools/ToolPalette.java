@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 
 import javax.swing.Box;
 import javax.swing.ButtonGroup;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -24,6 +25,7 @@ import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
 
+import ru.cyberbiology.test.Bot;
 import ru.cyberbiology.test.World;
 import ru.cyberbiology.test.tools.Brush.Cell;
 
@@ -35,8 +37,9 @@ import ru.cyberbiology.test.tools.Brush.Cell;
  * Подключение из главного окна - один вызов {@link #install}, плюс {@link #paintOverlay(Graphics)} в paint карты
  * и {@link #onFrame(World)} в paint окна (поток мира).
  *
- * Точки расширения для T12 (редактор генома): {@link #getBuffer()} (читать/писать геном буфера),
- * {@link #addPreset(GenomePreset)} (свои наборы в списке «Геном»), {@link #getInspector()}.
+ * T12 (редактор генома, {@link GenomeEditor}): кнопка «Редактировать геном» в панели осмотра правит живого бота
+ * через очередь правок мира, кнопка «Править буфер» в панели инструментов - геном для инструмента «Бот».
+ * Точки расширения: {@link #getBuffer()}, {@link #addPreset(GenomePreset)} (свои наборы в списке «Геном»), {@link #getInspector()}.
  * Класс используется только из EDT, кроме {@link #onFrame(World)}.
  */
 public final class ToolPalette implements ToolContext
@@ -75,6 +78,7 @@ public final class ToolPalette implements ToolContext
 		this.sideTabs = sideTabs;
 		buildToolBar();
 		sideTabs.addTab("Осмотр", inspector);
+		inspector.setEditHandler(this::editSelectedBot);
 		MouseAdapter mouse = new MouseAdapter()
 		{
 			@Override
@@ -212,10 +216,65 @@ public final class ToolPalette implements ToolContext
 		buffer.addListener(this::updateBufferLabel);
 		updateBufferLabel();
 		toolBar.add(bufferLabel);
+		JButton editBuffer = new JButton("Править буфер");
+		editBuffer.setFocusable(false);
+		editBuffer.setToolTipText("Открыть редактор генома для буфера (пустой буфер начинается с «Адама»)");
+		editBuffer.addActionListener(e -> editBuffer());
+		toolBar.add(editBuffer);
 
 		toolBar.add(Box.createHorizontalGlue());
 		hintLabel.setForeground(new Color(150, 40, 40));
 		toolBar.add(hintLabel);
+	}
+
+	// ====================== редактор генома (T12) ======================
+
+	/** Кнопка «Редактировать геном» в панели осмотра: правит живого бота, которого показывает осмотр. */
+	private void editSelectedBot()
+	{
+		World world = existingWorld.get();
+		if (world == null)
+			return;
+		// бота и его геном читаем в потоке мира, окно открываем в EDT
+		world.enqueueRead(w ->
+		{
+			Bot bot = inspector.trackedLiveBot();
+			if (bot == null)
+			{
+				SwingUtilities.invokeLater(() -> hint("Выберите живого бота инструментом «Осмотр»"));
+				return;
+			}
+			byte[] genome = bot.mind.clone();
+			String name = "бот (" + bot.x + ", " + bot.y + ")";
+			SwingUtilities.invokeLater(() ->
+			{
+				hint("");
+				GenomeEditor.open(SwingUtilities.getWindowAncestor(mapPanel), new GenomeEditor.Target(
+					"Редактор генома: " + name, genome, "Применить к боту",
+					(g, report) -> world.enqueue(w2 ->
+						report.accept(WorldEdits.setGenome(w2, bot, g) ? "Геном применен к боту."
+							: "Бот уже исчез (съеден, стерт или умер): геном не применен.")),
+					(g, report) -> setBufferFromEditor(g, report)));
+			});
+		});
+	}
+
+	/** Кнопка «Править буфер»: геном буфера (или «Адам», если он пуст) */
+	private void editBuffer()
+	{
+		byte[] genome = buffer.isEmpty() ? GenomePresets.adam() : buffer.get();
+		GenomeEditor.open(SwingUtilities.getWindowAncestor(mapPanel), new GenomeEditor.Target(
+			"Редактор генома: буфер", genome, "Применить в буфер", (g, report) -> setBufferFromEditor(g, report), null));
+	}
+
+	private void setBufferFromEditor(byte[] genome, java.util.function.Consumer<String> report)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			buffer.set(genome, "редактор");
+			usePreset(bufferPreset);
+			report.accept("Геном в буфере. Инструмент «Бот» с набором «Из буфера» поставит ботов с ним.");
+		});
 	}
 
 	private void updateBufferLabel()
