@@ -22,7 +22,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T1 | Simulation core: seeded RNG, long-lived worker, run/pause/step/speed API, EDT-safe UI | Opus 5.5 | — | ☑ |
 | T2 | Tests: determinism test + benchmark harness | Sonnet 5.5 | T1 | ☑ |
 | T3 | Speed panel + hotkeys (`Space`, `[`, `]`), time-based rendering | Sonnet 5.5 | T1 | ☑ |
-| T4 | Legend / map of the squares (colour key + depth zones overlay) | Sonnet 5.5 | T3 | ☐ |
+| T4 | Legend / map of the squares (colour key + depth zones overlay) | Sonnet 5.5 | T3 | ☑ |
 | T5 | World lifecycle: reset / new world, load snapshot into the live world | Sonnet 5.5 | T1 | ☐ |
 | T6 | Editing tools: inspect panel, erase, place organic/bot, brush | Sonnet 5.5 | T3, T4 | ☐ |
 | T7 | Rule bug fixes (genes 31/49, `botEat`, `goGreen`, clamps) behind a flag | Haiku 5.5 | T2 | ☐ |
@@ -416,6 +416,13 @@ Only do this if full worlds are still too slow after T8 and T13.
 - Frames: `World.FRAME_INTERVAL_NANOS` = 30 ms, checked after each generation; plus one paint on pause and after steps. Hotkeys are bound to key codes (`VK_SPACE`, `VK_OPEN/CLOSE_BRACKET`), so they work in the Russian layout; toolbar buttons are non-focusable so Space never "presses" a button.
 - New toolbar sits in `BorderLayout.NORTH`; T4 adds its «Легенда»/«Зоны» toggles there.
 
+## T4 notes
+
+- `IView.getLegend()` is a `default` method returning `List<LegendEntry>` (`prototype.view.LegendEntry`, a record: `cell(rgb,title,text)`, `bot(rgb,title,text)` = square with black top/left outline, `note(title,text)` = text only). `AbstractView` has helpers `commonLegend()` (empty/organic) and `botColorLegend()`; a new view (T11) overrides `getLegend()` and the panel picks it up on `MainWindow.setView`. `AbstractView.botColor(r,g,b,health,mineral)` is the colour formula by plain numbers, used for the legend samples.
+- New classes in `view/`: `LegendPanel` (right side, `BorderLayout.EAST`, toggle «Легенда»), `MapOverlay` (zones + mouse-cell outline, drawn in the `paintPanel.paint` after the buffer; toggle «Зоны»), `Zones` (pure formulas mirroring `Bot.botEatSun` / `Bot.step`; `ZonesTest` checks them against a real `Bot` for many world heights). **If T9/T10 change the sun or mineral formulas, update `Zones` and the zone texts in `LegendPanel.zoneRows()`.**
+- `MainWindow` hook-up is one method, `installLegend(Container)` (called once in the constructor), plus one line in `paintPanel.paint` and one in `setView`. The cell coordinates under the cursor are shown at the right end of the toolbar (the status bar is already too wide for 1366 px screens).
+- Zones drawn: sun reaches zero at `ceil((11+t)·h/15)` for mineral tiers t=0/1/2 (solid/dashed), minerals +1/+2/+3 per turn at `h/2`, `h/6·4`, `h/6·5` (integer division, as in the code).
+
 ## Backlog
 
 Add issues found during tasks here, with a short description and the file/line.
@@ -428,5 +435,6 @@ Add issues found during tasks here, with a short description and the file/line.
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
 - **Headless world has no `ProjectProperties`.** `World.getProperties()` returns `null` when `window == null`, so `RecordManager.save/makeSnapShot` throw NPE in tests/benchmark. The benchmark therefore uses its own dump format (`Bench.write/load`); T5 may unify it with the snapshot reader.
 - **Bench/test commands (T2):** `gradlew test`; `gradlew bench --args="dump"` then `gradlew bench --args="run"` (details in the javadoc of `Bench`). Timing noise on a loaded machine is up to +-20%, compare the best of N runs.
+- **Legend vs. world size (T4):** the world is created to fit the paint panel at the first run/step. If the user hides the legend, starts the world and shows the legend again, the right strip of the world is hidden under the legend (not resized). Fixed for good by T5 (new world sized to the panel). The zones overlay does not draw the extra +4 per multicell link of `botEatSun`, and the legend/overlay are not in `PlayerWindow`.
 - **Holding `Space` auto-repeats** and toggles pause on every repeat (key binding fires on each key-press event); could ignore repeats or bind to key release.
 - **`[`/`]` bound to `VK_OPEN/CLOSE_BRACKET`**: on layouts where the bracket needs AltGr/Shift (e.g. German) the hotkeys may not fire; the toolbar buttons still work.

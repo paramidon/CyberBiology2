@@ -4,12 +4,14 @@ import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.Arrays;
+import java.util.List;
 
 import javax.swing.JPanel;
 
 import ru.cyberbiology.test.Bot;
 import ru.cyberbiology.test.World;
 import ru.cyberbiology.test.prototype.view.IView;
+import ru.cyberbiology.test.prototype.view.LegendEntry;
 
 /**
  * Базовый отрисовщик.
@@ -37,9 +39,43 @@ public abstract class AbstractView implements IView
 	 */
 	protected static int botColor(Bot bot)
 	{
-		int green = bot.c_green - ((bot.c_green * bot.health) / 2000);
-		int blue = (int) (bot.c_blue * 0.8 - ((bot.c_blue * bot.mineral) / 2000));
-		return rgb(bot.c_red, green, blue);
+		return botColor(bot.c_red, bot.c_green, bot.c_blue, bot.health, bot.mineral);
+	}
+
+	/** Та же формула по отдельным числам: ее же использует легенда для образцов. */
+	protected static int botColor(int cRed, int cGreen, int cBlue, int health, int mineral)
+	{
+		int green = cGreen - ((cGreen * health) / 2000);
+		int blue = (int) (cBlue * 0.8 - ((cBlue * mineral) / 2000));
+		return rgb(cRed, green, blue);
+	}
+
+	/** Строки легенды, общие для всех видов: пустая клетка и органика. */
+	protected static List<LegendEntry> commonLegend()
+	{
+		return List.of(
+			LegendEntry.cell(WHITE, "Пустая клетка", "Свободное место."),
+			LegendEntry.cell(ORGANIC, "Органика",
+				"Мёртвый бот. Тонет вниз, пока не упрётся в дно или в другую клетку. "
+				+ "Боты могут её съесть: +100 энергии."));
+	}
+
+	/** Строки легенды про цвет обычного (одноклеточного) бота: красный, зелёный, синий и их затемнение. */
+	protected static List<LegendEntry> botColorLegend()
+	{
+		return List.of(
+			LegendEntry.bot(botColor(255, 0, 0, 0, 0), "Хищник (красный)",
+				"Чем краснее бот, тем больше он питается другими ботами и органикой."),
+			LegendEntry.bot(botColor(0, 170, 0, 0, 0), "Фотосинтез (зелёный)",
+				"Чем зеленее бот, тем больше энергии он берёт у Солнца. Голодный бот светлее."),
+			LegendEntry.bot(botColor(0, 170, 0, 999, 0), "Фотосинтез, сытый (тёмно-зелёный)",
+				"Зелёный темнеет по мере накопления энергии: G − G·здоровье/2000."),
+			LegendEntry.bot(botColor(0, 0, 170, 0, 0), "Минералы (синий)",
+				"Чем синее бот, тем больше он превращает минералы в энергию."),
+			LegendEntry.bot(botColor(0, 0, 170, 0, 999), "Минералы, много запасов (тёмно-синий)",
+				"Синий темнеет по мере накопления минералов: 0,8·B − B·минералы/2000."),
+			LegendEntry.note("Смешанные цвета", "Смесь цветов означает смешанную стратегию питания. "
+				+ "Чёрная линия слева и сверху — обводка клетки живого бота."));
 	}
 
 	protected static int rgb(int r, int g, int b)

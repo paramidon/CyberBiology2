@@ -21,6 +21,7 @@ import java.awt.event.WindowEvent;
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.ButtonGroup;
 import javax.swing.InputMap;
 import javax.swing.JButton;
@@ -46,6 +47,8 @@ import ru.cyberbiology.test.prototype.IWindow;
 import ru.cyberbiology.test.prototype.gene.IBotGeneController;
 import ru.cyberbiology.test.prototype.view.IView;
 import ru.cyberbiology.test.util.ProjectProperties;
+import ru.cyberbiology.test.view.LegendPanel;
+import ru.cyberbiology.test.view.MapOverlay;
 import ru.cyberbiology.test.view.ViewBasic;
 import ru.cyberbiology.test.view.ViewMultiCell;
 
@@ -96,6 +99,7 @@ public class MainWindow extends JFrame implements IWindow
     	public void paint(Graphics g)
     	{
     		g.drawImage(buffer, 0, 0, null);
+    		if(overlay!=null) overlay.paint(g);// T4: зоны и рамка под курсором поверх карты
     	};
     };
     ProjectProperties properties;
@@ -171,6 +175,7 @@ public class MainWindow extends JFrame implements IWindow
         statusPanel.add(seedLabel);
 
         paintPanel.addMouseListener(new CustomListener());
+        installLegend(container);
 
         JMenuBar menuBar = new JMenuBar();
 
@@ -278,6 +283,46 @@ public class MainWindow extends JFrame implements IWindow
         String tmp = this.getFileDirectory();
         if(tmp==null||tmp.length()==0)
         	showPropertyDialog();
+    }
+    /** Панель легенды справа (T4); показывает легенду текущего вида */
+    final LegendPanel legendPanel = new LegendPanel();
+    /** Зоны и рамка клетки под курсором поверх карты (T4); создается в {@link #installLegend} */
+    MapOverlay overlay;
+    final JLabel hoverLabel = new JLabel();
+    /**
+     * T4: подключает легенду, кнопки «Легенда»/«Зоны» и координаты клетки под курсором в панель инструментов (NORTH).
+     * Вызывать после ее создания. Вызывать в EDT.
+     */
+    void installLegend(Container container)
+    {
+    	BorderLayout layout = (BorderLayout) container.getLayout();
+    	overlay = new MapOverlay(paintPanel, () -> world, hoverLabel);
+    	hoverLabel.setPreferredSize(new Dimension(280, 18));
+
+    	JToggleButton legendButton = new JToggleButton("Легенда", true);
+    	legendButton.setFocusable(false);
+    	legendButton.setToolTipText("Показать / скрыть панель легенды");
+    	legendButton.addActionListener(e ->
+    	{
+    		legendPanel.setVisible(legendButton.isSelected());
+    		container.validate();// карта стала шире/уже: сначала раскладка, потом перерисовка в новый размер
+    		if(world!=null)
+    			world.requestPaint();
+    	});
+    	JToggleButton zonesButton = new JToggleButton("Зоны");
+    	zonesButton.setFocusable(false);
+    	zonesButton.setToolTipText("Линии зон света и накопления минералов поверх карты");
+    	zonesButton.addActionListener(e -> overlay.setZonesVisible(zonesButton.isSelected()));
+    	JToolBar bar = (JToolBar) layout.getLayoutComponent(BorderLayout.NORTH);
+    	bar.addSeparator();
+    	bar.add(legendButton);
+    	bar.add(zonesButton);
+    	// координаты клетки под курсором - справа в панели инструментов: в строке состояния на узком экране не хватает места
+    	bar.add(Box.createHorizontalGlue());
+    	bar.add(hoverLabel);
+
+    	legendPanel.setView(views[0]);
+    	container.add(legendPanel, BorderLayout.EAST);
     }
     /** Создает мир по размеру панели, если его еще нет (на паузе). */
     void ensureWorld()
@@ -537,6 +582,7 @@ public class MainWindow extends JFrame implements IWindow
 	public void setView(IView view)
 	{
 		this.view	= view;
+		legendPanel.setView(view);
 		if(world!=null)
 			world.requestPaint();
 	}

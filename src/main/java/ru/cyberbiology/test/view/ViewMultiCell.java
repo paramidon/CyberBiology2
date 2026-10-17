@@ -1,6 +1,10 @@
 package ru.cyberbiology.test.view;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.prototype.view.LegendEntry;
 
 public class ViewMultiCell extends AbstractView
 {
@@ -14,6 +18,18 @@ public class ViewMultiCell extends AbstractView
 	{
 		// Отображение ...
 		return "Подсветить многоклеточных";
+	}
+	@Override
+	public List<LegendEntry> getLegend()
+	{
+		List<LegendEntry> legend = new ArrayList<>(commonLegend());
+		legend.add(LegendEntry.bot(MAGENTA, "Многоклеточный: звено цепочки",
+			"Клетка, у которой есть связь с предыдущей клеткой (в том числе звено в середине цепочки, где есть обе связи)."));
+		legend.add(LegendEntry.bot(BLACK, "Многоклеточный: конец цепочки",
+			"Клетка, у которой есть только связь со следующей клеткой (начало цепочки)."));
+		legend.add(LegendEntry.note("Одноклеточный бот", "Рисуется обычными цветами, как в базовом виде:"));
+		legend.addAll(botColorLegend());
+		return legend;
 	}
 	@Override
 	protected int aliveColor(Bot bot)
