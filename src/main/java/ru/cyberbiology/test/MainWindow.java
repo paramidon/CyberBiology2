@@ -71,10 +71,16 @@ public class MainWindow extends JFrame implements IWindow
     public JLabel frameSkipSizeLabel = new JLabel("");
     public JLabel seedLabel = new JLabel("");
 
-    /** Множители скорости относительно {@link World#BASE_GPS}: «Стандартная», ×2, ×4, ×8, ×16 */
-    static final int[] SPEEDS = {1, 2, 4, 8, 16};
+    /** Множители скорости относительно {@link World#BASE_GPS}: ×1, ×2, ×4, ×8, ×16, ×32 и {@link #SPEED_MAX} (без ограничения) */
+    static final int[] SPEEDS = {1, 2, 4, 8, 16, 32, 0};
+    /** Значение в {@link #SPEEDS}, означающее «без ограничения» (кнопка «Макс») */
+    static final int SPEED_MAX = 0;
+    /** Скорость при запуске: ×16 (960 пок./с) - примерно как была старая стандартная скорость */
+    static final int DEFAULT_SPEED_INDEX = 4;
     /** Выбранная скорость (индекс в {@link #SPEEDS}); хранится в окне, чтобы действовала и до создания мира. Только EDT. */
-    int speedIndex = 0;
+    int speedIndex = DEFAULT_SPEED_INDEX;
+    /** Клавиша Space сейчас удерживается: повторы автоповтора игнорируем до отпускания. Только EDT. */
+    boolean spaceDown = false;
     JButton pauseButton = new JButton("Запустить");
     JButton stepButton = new JButton("Шаг");
     JToggleButton[] speedButtons = new JToggleButton[SPEEDS.length];
@@ -297,9 +303,30 @@ public class MainWindow extends JFrame implements IWindow
     /** Целевая скорость для выбранного множителя, поколений в секунду */
     double speedGps()
     {
-    	return SPEEDS[speedIndex] * World.BASE_GPS;
+    	return speedGps(speedIndex);
     }
-    /** Панель скорости: пауза, шаг, пять скоростей и фактическая скорость. */
+    /** Целевая скорость для позиции лестницы {@link #SPEEDS}, поколений в секунду; для «Макс» - без ограничения. */
+    static double speedGps(int index)
+    {
+    	return SPEEDS[index]==SPEED_MAX ? Double.POSITIVE_INFINITY : SPEEDS[index] * World.BASE_GPS;
+    }
+    /** Текст кнопки скорости */
+    static String speedLabel(int index)
+    {
+    	return SPEEDS[index]==SPEED_MAX ? "Макс" : "×" + SPEEDS[index];
+    }
+    /** Подсказка кнопки скорости */
+    static String speedTooltip(int index)
+    {
+    	String hint = " (клавиши [ и ])";
+    	if(SPEEDS[index]==SPEED_MAX)
+    		return "Без ограничения — как в оригинале" + hint;
+    	String text = (int)speedGps(index) + " поколений/с";
+    	if(index==DEFAULT_SPEED_INDEX)
+    		text += " — как старая стандартная";
+    	return text + hint;
+    }
+    /** Панель скорости: пауза, шаг, семь скоростей и фактическая скорость. */
     JToolBar createSpeedToolBar()
     {
     	JToolBar bar = new JToolBar();
@@ -323,9 +350,9 @@ public class MainWindow extends JFrame implements IWindow
     	for(int i=0;i<SPEEDS.length;i++)
     	{
     		final int index = i;
-    		JToggleButton button = new JToggleButton(i==0 ? "Стандартная" : "×" + SPEEDS[i]);
+    		JToggleButton button = new JToggleButton(speedLabel(i));
     		button.setFocusable(false);
-    		button.setToolTipText((int)(SPEEDS[i] * World.BASE_GPS) + " поколений/с (клавиши [ и ])");
+    		button.setToolTipText(speedTooltip(i));
     		button.addActionListener(e -> setSpeed(index));
     		group.add(button);
     		bar.add(button);
@@ -344,13 +371,33 @@ public class MainWindow extends JFrame implements IWindow
     	InputMap inputs = getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
     	ActionMap actions = getRootPane().getActionMap();
     	// скобки привязаны к кодам клавиш, а не к символам: так они работают и в русской раскладке
-    	bindKey(inputs, actions, KeyEvent.VK_SPACE, "togglePause", this::togglePauseAction);
+    	// Space реагирует один раз на нажатие: автоповтор при удержании (повторные нажатия без отпускания) игнорируем
+    	bindKey(inputs, actions, KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0, false), "togglePause", () ->
+    	{
+    		if(spaceDown) return;
+    		spaceDown = true;
+    		togglePauseAction();
+    	});
+    	bindKey(inputs, actions, KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0, true), "spaceReleased", () -> spaceDown = false);
+    	// потеряли фокус с зажатым Space - отпускание придет не нам, сбрасываем сами
+    	addWindowFocusListener(new WindowAdapter()
+    	{
+    		@Override
+    		public void windowLostFocus(WindowEvent e)
+    		{
+    			spaceDown = false;
+    		}
+    	});
     	bindKey(inputs, actions, KeyEvent.VK_CLOSE_BRACKET, "speedUp", () -> setSpeed(speedIndex + 1));
     	bindKey(inputs, actions, KeyEvent.VK_OPEN_BRACKET, "speedDown", () -> setSpeed(speedIndex - 1));
     }
     private static void bindKey(InputMap inputs, ActionMap actions, int keyCode, String name, Runnable action)
     {
-    	inputs.put(KeyStroke.getKeyStroke(keyCode, 0), name);
+    	bindKey(inputs, actions, KeyStroke.getKeyStroke(keyCode, 0), name, action);
+    }
+    private static void bindKey(InputMap inputs, ActionMap actions, KeyStroke stroke, String name, Runnable action)
+    {
+    	inputs.put(stroke, name);
     	actions.put(name, new AbstractAction()
     	{
     		public void actionPerformed(ActionEvent e)
