@@ -677,7 +677,8 @@ public class MainWindow extends JFrame implements IWindow
     	String recorderBuffer = " Buffer: " + world.recorder.getBufferSize();
     	String seedText = " Сид: " + world.getSeed();
         // сезоны (T10): текущий уровень солнца в процентах от обычного; при выключенных сезонах метка скрыта
-        boolean seasons = world.getParams().seasons;
+        WorldParams params = world.getParams(); // объект не меняется на месте: безопасно отдать в EDT (зоны, легенда)
+        boolean seasons = params.seasons;
         String sunText = seasons ? " Солнце: " + Math.round(world.getParams().sunScale(world.generation) * 100) + "%" : "";
         Runtime runtime = Runtime.getRuntime();
         long memory = runtime.totalMemory() - runtime.freeMemory();
@@ -699,6 +700,8 @@ public class MainWindow extends JFrame implements IWindow
 	        seedLabel.setText(seedText);
 	        sunLabel.setVisible(seasons);
 	        sunLabel.setText(sunText);
+	        if(overlay!=null) overlay.setParams(params);
+	        legendPanel.setParams(params);
 	        if(!recording)
 	        	recordItem.setText("Начать запись");
 	        refreshControls();

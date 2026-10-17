@@ -19,6 +19,7 @@ import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 
 import ru.cyberbiology.test.World;
+import ru.cyberbiology.test.WorldParams;
 import ru.cyberbiology.test.prototype.view.IView;
 import ru.cyberbiology.test.prototype.view.LegendEntry;
 
@@ -51,8 +52,34 @@ public class LegendPanel extends JPanel
 		setPreferredSize(new Dimension(PANEL_WIDTH, 100));
 	}
 
+	private IView view;
+	/** Параметры мира, по которым написаны тексты зон */
+	private WorldParams params = WorldParams.defaults();
+
 	/** Перестраивает легенду под вид (null - только зоны). */
 	public void setView(IView view)
+	{
+		this.view = view;
+		rebuild();
+	}
+
+	/**
+	 * Параметры мира для текстов зон (вызывается на каждом кадре; перестраивает легенду, только если параметры
+	 * другие: объект параметров мира не меняется на месте, поэтому достаточно сравнить ссылки и значения).
+	 */
+	public void setParams(WorldParams p)
+	{
+		if (p == null || p == params || p.sameAs(params))
+		{
+			if (p != null)
+				params = p;
+			return;
+		}
+		params = p;
+		rebuild();
+	}
+
+	private void rebuild()
 	{
 		content.removeAll();
 		if (view != null)
@@ -63,7 +90,7 @@ public class LegendPanel extends JPanel
 		}
 		content.add(Box.createVerticalStrut(8));
 		content.add(header("Зоны карты<br>(кнопка «Зоны»)"));
-		for (JComponent row : zoneRows())
+		for (JComponent row : zoneRows(params))
 			content.add(row);
 		content.add(Box.createVerticalGlue());
 		content.revalidate();
@@ -85,19 +112,32 @@ public class LegendPanel extends JPanel
 			entry.title(), entry.description());
 	}
 
-	/** Описание зон; цвета линий те же, что рисует {@link MapOverlay}. */
-	private static List<JComponent> zoneRows()
+	/** Описание зон по параметрам мира; цвета линий те же, что рисует {@link MapOverlay}. */
+	static List<JComponent> zoneRows(WorldParams p)
 	{
+		String minerals = zoneMineralText(p);
 		return List.of(
 			row(new LineSample(Zones.SUN_RGB, false), "Граница света",
-				"Ниже сплошной линии фотосинтез не даёт энергии. Энергия фотосинтеза = 11 − 15·y/высота "
-				+ "(y — номер строки сверху), без минералов. Дальше от поверхности света всё меньше."),
+				"Ниже сплошной линии фотосинтез не даёт энергии. Энергия фотосинтеза = " + p.sunBase + " − "
+				+ p.sunSlope + "·y/высота (y — номер строки сверху), без минералов. "
+				+ "Дальше от поверхности света всё меньше."
+				+ (p.seasons ? " Сезоны включены: линии показывают средний уровень солнца." : "")),
 			row(new LineSample(Zones.SUN_RGB, true), "Свет глубже при минералах",
 				"Пунктиры: при минералах ≥ 100 (+1) и ≥ 400 (+2) граница света уходит ниже. "
 				+ "Звенья многоклеточных получают ещё +4 за каждую связь, поэтому светят глубже."),
-			row(new LineSample(Zones.MINERAL_RGB, false), "Накопление минералов",
-				"Ниже середины мира бот копит минералы: +1 в ход глубже 1/2 высоты, +2 глубже 4/6, +3 глубже 5/6. "
-				+ "Максимум 999."));
+			row(new LineSample(Zones.MINERAL_RGB, false), "Накопление минералов", minerals));
+	}
+
+	/** Текст о зонах минералов по параметрам (числа те же, что в Bot.step). */
+	static String zoneMineralText(WorldParams p)
+	{
+		if (p.mineralGain <= 0)
+			return "Минералы не копятся (прирост за ход = 0).";
+		int g = p.mineralGain;
+		return "Глубже " + p.mineralBand1Num + "/" + p.mineralBand1Den + " высоты бот копит минералы: +" + g
+			+ " в ход, глубже " + p.mineralBand2Num + "/" + p.mineralBand2Den + " — ещё +" + g
+			+ ", глубже " + p.mineralBand3Num + "/" + p.mineralBand3Den + " — ещё +" + g
+			+ " (2-я и 3-я зоны действуют только внутри 1-й). Максимум " + p.mineralCap + ".";
 	}
 
 	private static JComponent row(JComponent sample, String title, String description)
