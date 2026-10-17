@@ -1,3 +1,6 @@
 *.class
-build/*
+build/
+.gradle/
+.idea/
+*.iml
 properties.xml

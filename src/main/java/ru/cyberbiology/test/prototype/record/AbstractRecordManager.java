@@ -55,7 +55,7 @@ public abstract class AbstractRecordManager implements IRecordManager
 		this.frameCounter = frameSkipSize;//Первый фрейм записываем, потом начинаем пропускать
 		this.frameSavedCounter = 0;
 		this.fameSizes	= new ArrayList<Integer>();
-		frames = Collections.synchronizedList(new ArrayList());
+		frames = Collections.synchronizedList(new ArrayList<IFrame>());
 	}
 	protected IWorld getWorld()
 	{
