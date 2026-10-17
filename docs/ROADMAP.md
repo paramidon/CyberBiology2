@@ -127,7 +127,7 @@ The base package is `ru.cyberbiology.test`.
 1. Add a toolbar (`JToolBar`) under the menu bar with:
    - a **Pause/Resume** toggle button;
    - a **Step** button (one generation, enabled only while paused);
-   - a group of speed toggle buttons: **«Стандартная»** (×1), **×2**, **×4**, **×8**, **×16**. Exactly one is selected at a time (`ButtonGroup`);
+   - a group of speed toggle buttons: **×1**, **×2**, **×4**, **×8**, **×16**, **×32**, **«Макс»** (unlimited; see "T3 notes", the ladder was extended after T3). Exactly one is selected at a time (`ButtonGroup`);
    - a label with the **actual** generations/s, which may be lower than the target on a full world.
 2. **Speed semantics:**
    - ×1 = `BASE_GPS` generations per second. Make it a named constant, default **60**, and put it in `properties.xml` if T9 is already done.
@@ -135,8 +135,8 @@ The base package is `ru.cyberbiology.test`.
    - If the simulation can't reach the target, it simply runs as fast as it can; the label shows the real number.
 3. **Hotkeys**, working regardless of which component has focus (use `InputMap`/`ActionMap` on the root pane with `WHEN_IN_FOCUSED_WINDOW`):
    - `Space`: pause/resume.
-   - `]`: faster, i.e. next speed step, up to ×16.
-   - `[`: slower, i.e. previous speed step, down to «Стандартная».
+   - `]`: faster, i.e. next speed step, up to «Макс».
+   - `[`: slower, i.e. previous speed step, down to ×1.
    - Keep the toolbar buttons in sync with keyboard changes and vice versa.
 4. **Time-based rendering:**
    - Replace "paint every 10 generations" with "paint when at least ~33 ms have passed since the last frame", checked after each generation.
@@ -146,7 +146,7 @@ The base package is `ru.cyberbiology.test`.
 6. The menu item «Запустить/Пауза» stays consistent with the toolbar.
 
 **Done when:**
-- All five speeds can be selected with the mouse and with `[`/`]`.
+- All seven speeds can be selected with the mouse and with `[`/`]`.
 - `Space` pauses and resumes; Step advances exactly one generation.
 - The actual gen/s label updates.
 - On an empty or young world, ×1 is visibly slow and ×16 is visibly fast.
@@ -411,7 +411,9 @@ Only do this if full worlds are still too slow after T8 and T13.
 
 ## T3 notes
 
-- `World.BASE_GPS` (60) is the ×1 speed; `MainWindow.SPEEDS = {1,2,4,8,16}`. The chosen speed lives in `MainWindow.speedIndex` (works before the world exists) and is applied to the world in `ensureWorld()`/`setSpeed()`. T9 should move `BASE_GPS` into the parameters.
+- `World.BASE_GPS` (60) is the ×1 speed; `MainWindow.SPEEDS = {1,2,4,8,16,32,SPEED_MAX}` (`SPEED_MAX = 0` = unlimited). The chosen speed lives in `MainWindow.speedIndex` (works before the world exists) and is applied to the world in `ensureWorld()`/`setSpeed()`. T9 should move `BASE_GPS` into the parameters.
+- **Speed ladder (T3b).** Buttons: ×1 (60 gen/s), ×2, ×4, ×8, ×16 (960 gen/s, default, tooltip «как старая стандартная» - about the pre-T1 speed on a typical growing world), ×32 and «Макс» (= `setTargetGenerationsPerSecond(Infinity)`, tooltip «без ограничения — как в оригинале», the real original behaviour: pre-T1 ran unthrottled, ~450 gen/s on a full 480x250 world). `[`/`]` step through all 7 positions (clamped). Logic is in static `MainWindow.speedGps/speedLabel/speedTooltip` and covered by `SpeedLadderTest`.
+- **Space** acts once per physical press: auto-repeat is ignored via the `spaceDown` flag (set on key-press, cleared on key-release binding and when the window loses focus).
 - `MainWindow.refreshControls()` is the single place that syncs the toolbar, hotkeys and the «Запустить/Пауза» menu item with the world state (called from actions and from every `paint()`, so a world paused by an exception is reflected too).
 - Frames: `World.FRAME_INTERVAL_NANOS` = 30 ms, checked after each generation; plus one paint on pause and after steps. Hotkeys are bound to key codes (`VK_SPACE`, `VK_OPEN/CLOSE_BRACKET`), so they work in the Russian layout; toolbar buttons are non-focusable so Space never "presses" a button.
 - New toolbar sits in `BorderLayout.NORTH`; T4 adds its «Легенда»/«Зоны» toggles there.
@@ -428,5 +430,4 @@ Add issues found during tasks here, with a short description and the file/line.
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
 - **Headless world has no `ProjectProperties`.** `World.getProperties()` returns `null` when `window == null`, so `RecordManager.save/makeSnapShot` throw NPE in tests/benchmark. The benchmark therefore uses its own dump format (`Bench.write/load`); T5 may unify it with the snapshot reader.
 - **Bench/test commands (T2):** `gradlew test`; `gradlew bench --args="dump"` then `gradlew bench --args="run"` (details in the javadoc of `Bench`). Timing noise on a loaded machine is up to +-20%, compare the best of N runs.
-- **Holding `Space` auto-repeats** and toggles pause on every repeat (key binding fires on each key-press event); could ignore repeats or bind to key release.
 - **`[`/`]` bound to `VK_OPEN/CLOSE_BRACKET`**: on layouts where the bracket needs AltGr/Shift (e.g. German) the hotkeys may not fire; the toolbar buttons still work.
