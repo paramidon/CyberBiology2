@@ -1,6 +1,7 @@
 package ru.cyberbiology.test.gene;
 
 import ru.cyberbiology.test.World;
+import ru.cyberbiology.test.WorldParams;
 import ru.cyberbiology.test.prototype.IBot;
 import ru.cyberbiology.test.prototype.gene.ABotGeneController;
 
@@ -23,7 +24,9 @@ public class GeneIsMineralGrow extends ABotGeneController
 	@Override
 	public boolean onGene(IBot bot)
 	{
-        if (bot.getY() > (bot.getWorld().getHeight() / 2)) {
+        // граница - 1-я зона минералов из параметров мира (по умолчанию 1/2 высоты, как раньше)
+        WorldParams p = ((World) bot.getWorld()).getParams();
+        if (bot.getY() > (bot.getWorld().getHeight() / p.mineralBand1Den * p.mineralBand1Num)) {
             bot.indirectIncCmdAddress(1);
         } else {
             bot.indirectIncCmdAddress(2);

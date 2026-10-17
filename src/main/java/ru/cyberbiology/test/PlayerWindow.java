@@ -275,7 +275,7 @@ public class PlayerWindow extends JFrame implements IWindow
                     int command = bot.mind[i];  // текущая команда
                     
                     // Получаем обработчика команды
-                    cont	= Bot.geneController[command];
+                    cont	= Bot.getGeneController(command); // null и для числа вне 0..63 (поврежденная запись)
                     if(cont!=null)// если обработчик такой команды назначен
                     {
                     	buf.append("<p>");

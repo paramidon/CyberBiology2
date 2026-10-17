@@ -97,6 +97,16 @@ public final class SnapshotReader
 			throw new IOException("Бот вне мира: (" + bot.x + ", " + bot.y + ")");
 		if (!linkOk(bot.mprevX, bot.mprevY, width, height) || !linkOk(bot.mnextX, bot.mnextY, width, height))
 			throw new IOException("Недопустимая ссылка многоклеточного у бота (" + bot.x + ", " + bot.y + ")");
+		// значения, которые мир использует как индексы: с другими первый же ход бота падает
+		if (bot.alive < Bot.LV_FREE || bot.alive > Bot.LV_ALIVE)
+			throw new IOException("Недопустимое состояние бота (" + bot.x + ", " + bot.y + "): " + bot.alive);
+		if (bot.adr < 0 || bot.adr >= Bot.MIND_SIZE)
+			throw new IOException("Недопустимый адрес команды у бота (" + bot.x + ", " + bot.y + "): " + bot.adr);
+		if (bot.direction < 0 || bot.direction > 7)
+			throw new IOException("Недопустимое направление у бота (" + bot.x + ", " + bot.y + "): " + bot.direction);
+		for (byte g : bot.mind)
+			if (g < 0 || g >= Bot.MIND_SIZE)
+				throw new IOException("Недопустимая команда в геноме бота (" + bot.x + ", " + bot.y + "): " + g);
 	}
 
 	private static boolean linkOk(int x, int y, int width, int height)

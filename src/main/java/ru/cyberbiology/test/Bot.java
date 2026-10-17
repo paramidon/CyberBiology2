@@ -174,7 +174,7 @@ public class Bot implements IBot
 		  {
 			// T8: органика, которая во что-то упёрлась (дно, органика, бот), засыпает (LV_ORGANIC_HOLD):
 			// мир такую больше не обходит, пока клетка под ней не освободится (World.cellEmptied)
-			if (botMove(this, 5, 1) != 2 && alive == LV_ORGANIC_SINK && world.params.organicHold)
+			if (!sink() && alive == LV_ORGANIC_SINK && world.params.organicHold)
 			{
 				alive = LV_ORGANIC_HOLD;
 				world.holdUsed = true;
@@ -183,25 +183,13 @@ public class Bot implements IBot
 		  }
 
         final WorldParams p = world.params; // параметры мира: читаем один раз за ход
-        // таблица команд зависит от флага исправлений: его тоже читаем один раз за ход
-        final IBotGeneController[] genes = world.fixedRules ? geneController : geneControllerOld;
-        IBotGeneController cont	= null;
-        
+        // набор команд зависит от флага исправлений: его тоже читаем один раз за ход
+        final boolean fixed = world.fixedRules;
+
         for (int cyc = 0; cyc < MIND_SIZE/4; cyc++)
         {//15
-            int command = mind[adr];  // текущая команда
-            
-            // Получаем обработчика команды
-            cont	= genes[command];
-            if(cont!=null)// если обработчик такой команды назначен
-            {
-            	if(cont.onGene(this)) // передаем ему управление
-            		break; // если обрабочик говорит, что он последний - завершаем цикл?
-            }else
-            {//если ни с одной команд не совпало значит безусловный переход прибавляем к указателю текущей команды значение команды
-            	 botIncCommandAddress(this, command);
-            	 break;
-            }
+            if (runCommand(mind[adr], fixed)) // выполняем текущую команду
+                break; // команда завершающая - ход окончен
         }
 
 
@@ -303,6 +291,169 @@ public class Bot implements IBot
 	{
 		return this.world;
 	}
+
+    /**
+     * Выполняет одну команду генома (T13: {@code switch} с прямыми вызовами вместо
+     * {@code geneController[command].onGene(this)} через интерфейс). Поведение то же, что у классов gene/*
+     * (их {@code onGene} остался эталоном, {@code BotDispatchTest} сверяет одно с другим);
+     * сами классы нужны для подписей команд (инспектор, редактор генома, подсказки).
+     * Число вызовов генератора случайных чисел и их порядок менять нельзя - от них зависит мир.
+     *
+     * @param command текущая команда (mind[adr])
+     * @param fixed   {@link World#fixedRules}: команды 31 и 49 есть только с исправлениями T7
+     * @return true - команда завершающая, ход бота окончен
+     */
+    boolean runCommand(int command, boolean fixed)
+    {
+        switch (command)
+        {
+            case 23: { // сменить направление относительно
+                int newdrct = direction + botGetParam(this) % 8;
+                if (newdrct >= 8) {
+                    newdrct = newdrct - 8;
+                }
+                direction = newdrct;
+                botIncCommandAddress(this, 2);
+                return false;
+            }
+            case 24: // сменить направление абсолютно
+                direction = botGetParam(this) % 8;
+                botIncCommandAddress(this, 2);
+                return false;
+            case 25: // фотосинтез
+                botEatSun(this);
+                botIncCommandAddress(this, 1);
+                return true;
+            case 26: // шаг в относительном направлении (перемещаются только одноклеточные)
+            case 27: // шаг в абсолютном направлении
+                if (isMulti(this) == 0) {
+                    // смещение условного перехода 2-пусто  3-стена  4-органика 5-бот 6-родня
+                    botIndirectIncCmdAddress(this, botMove(this, botGetParam(this) % 8, command == 26 ? 0 : 1));
+                } else {
+                    botIncCommandAddress(this, 2);
+                }
+                return true;
+            case 28: // съесть в относительном направлении
+                botIndirectIncCmdAddress(this, botEat(this, botGetParam(this) % 8, 0));
+                return true;
+            case 29: // съесть в абсолютном направлении
+                botIndirectIncCmdAddress(this, botEat(this, botGetParam(this) % 8, 1));
+                return true;
+            case 30: // посмотреть в относительном направлении
+                botIndirectIncCmdAddress(this, botSeeBots(this, botGetParam(this) % 8, 0));
+                return false;
+            case 31: // посмотреть в абсолютном направлении (T7)
+                if (!fixed) break; // по старым правилам команды нет: безусловный переход
+                botIndirectIncCmdAddress(this, botSeeBots(this, botGetParam(this) % 8, 1));
+                return false;
+            case 32: case 42: // поделиться в относительном направлении
+                botIndirectIncCmdAddress(this, botCare(this, botGetParam(this) % 8, 0));
+                return false;
+            case 33: case 50: // поделиться в абсолютном направлении
+                botIndirectIncCmdAddress(this, botCare(this, botGetParam(this) % 8, 1));
+                return false;
+            case 34: case 51: // отдать в относительном направлении
+                botIndirectIncCmdAddress(this, botGive(this, botGetParam(this) % 8, 0));
+                return false;
+            case 35: case 52: // отдать в абсолютном направлении
+                botIndirectIncCmdAddress(this, botGive(this, botGetParam(this) % 8, 1));
+                return false;
+            case 36: // выровняться по горизонтали: кидаем монетку
+                direction = world.getRandom().nextBoolean() ? 3 : 7;
+                botIncCommandAddress(this, 1);
+                return false;
+            case 37: { // какой мой уровень: параметр 0..63 переводится в 0..высота мира
+                int param = botGetParam(this) * world.height / MIND_SIZE;
+                botIndirectIncCmdAddress(this, y < param ? 2 : 3);
+                return false;
+            }
+            case 38: { // какое моё здоровье: параметр 0..63 переводится в 0..984
+                int param = botGetParam(this) * 1000 / MIND_SIZE;
+                botIndirectIncCmdAddress(this, health < param ? 2 : 3);
+                return false;
+            }
+            case 39: { // сколько минералов
+                int param = botGetParam(this) * 1000 / MIND_SIZE;
+                botIndirectIncCmdAddress(this, mineral < param ? 2 : 3);
+                return false;
+            }
+            case 40: // многоклеточность: внутри цепочки потомок свободный, иначе приклеен к предку
+                if (isMulti(this) == 3) {
+                    botDouble(this);
+                } else {
+                    botMulti(this);
+                }
+                botIncCommandAddress(this, 1);
+                return true;
+            case 41: { // деление: свободный или внутри цепочки - потомок свободный, крайний - приклеен
+                int a = isMulti(this);
+                if ((a == 0) || (a == 3)) {
+                    botDouble(this);
+                } else {
+                    botMulti(this);
+                }
+                botIncCommandAddress(this, 1);
+                return true;
+            }
+            case 43: // окружен ли бот: 1 - окружен, 2 - нет
+                botIndirectIncCmdAddress(this, fullAroud(this));
+                return false;
+            case 44: // приход энергии есть?
+                botIndirectIncCmdAddress(this, isHealthGrow(this));
+                return false;
+            case 45: { // минералы прибавляются? - та же граница, что у накопления минералов в конце хода
+                final WorldParams p = world.params;
+                botIndirectIncCmdAddress(this, y > world.height / p.mineralBand1Den * p.mineralBand1Num ? 1 : 2);
+                return false;
+            }
+            case 46: { // многоклеточный ли я: 1 - свободный, 2 - с краю цепочки, 3 - внутри
+                int mu = isMulti(this);
+                botIndirectIncCmdAddress(this, mu == 0 ? 1 : (mu == 3 ? 3 : 2));
+                return false;
+            }
+            case 47: // преобразовать минералы в энергию
+                botMineral2Energy(this);
+                botIncCommandAddress(this, 1);
+                return true;
+            case 48: { // мутировать: меняются два случайных байта генома
+                SplittableRandom random = world.getRandom();
+                byte ma = (byte) random.nextInt(MIND_SIZE);  // 0..63
+                byte mc = (byte) random.nextInt(MIND_SIZE);  // 0..63
+                mind[ma] = mc;
+                ma = (byte) random.nextInt(MIND_SIZE);  // 0..63
+                mc = (byte) random.nextInt(MIND_SIZE);  // 0..63
+                mind[ma] = mc;
+                botIncCommandAddress(this, 1);
+                return true;
+            }
+            case 49: // генная атака (T7)
+                if (!fixed) break; // по старым правилам команды нет: безусловный переход
+                botGenAttack(this);
+                botIncCommandAddress(this, 1);
+                return true;
+            default:
+                break;
+        }
+        // команды с таким номером нет: безусловный переход, прибавляем к указателю текущей команды значение команды
+        botIncCommandAddress(this, command);
+        return true;
+    }
+
+    /**
+     * Органика тонет на одну клетку вниз, если там пусто. То же, что {@code botMove(this, 5, 1) == 2}
+     * (абсолютное направление 5 - строго вниз), но без расчета направления и без сравнения геномов
+     * с живым ботом снизу: органике важно только, сдвинулась она или нет.
+     * @return true - органика сдвинулась
+     */
+    boolean sink()
+    {
+        int yt = y + 1;
+        if (yt < world.height && world.matrix[x][yt] == null) {
+            moveBot(this, x, yt);
+            return true;
+        }
+        return false;
+    }
 
 
 
@@ -900,8 +1051,9 @@ public class Bot implements IBot
             int min = min0 / 4;
             bot.mineral = min0 - min;
             world.matrix[xt][yt].mineral = world.matrix[xt][yt].mineral + min;
-            if (world.matrix[xt][yt].mineral > 999) {
-                world.matrix[xt][yt].mineral = 999;
+            int cap = world.params.mineralCap; // предел минералов из параметров мира (было зашито 999 = умолчание)
+            if (world.matrix[xt][yt].mineral > cap) {
+                world.matrix[xt][yt].mineral = cap;
             }
         }
         return 5;
