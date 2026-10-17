@@ -160,6 +160,7 @@ public class Bot implements IBot
 		    	return;   //Это труп - выходим!
 		  }
 
+        final WorldParams p = world.params; // параметры мира: читаем один раз за ход
         IBotGeneController cont	= null;
         
         for (int cyc = 0; cyc < MIND_SIZE/4; cyc++)
@@ -250,7 +251,7 @@ public class Bot implements IBot
             //??????????????????????????????????????????????
             //... проверим уровень энергии у бота, возможно пришла пора помереть или родить
             // Вопрос стоит ли так делать, родждение прописано в генных командах
-            if (health > 999) {    // если энергии больше 999, то плодим нового бота
+            if (health > p.divisionThreshold) {    // если энергии больше порога (999), то плодим нового бота
                 if ((a == 1) || (a == 2)) {
                     botMulti(this); // если бот был крайним в цепочке, то его потомок входит в состав цепочки
                 } else {
@@ -258,18 +259,18 @@ public class Bot implements IBot
                     				// то его потомок рождается свободным
                 }
             }
-            health =  health - 3;   // каждый ход отнимает 3 единички здоровья(энегрии)
+            health =  health - p.stepCost;   // каждый ход отнимает 3 единички здоровья(энегрии)
             if (health < 1) {       // если энергии стало меньше 1
                 bot2Organic(this);  // то время умирать, превращаясь в огранику
                 return;            // и передаем управление к следующему боту
             }
             // если бот находится на глубине ниже 48 уровня
             // то он автоматом накапливает минералы, но не более 999
-            if (y > world.height / 2) {
-                mineral = mineral + 1;
-                if (y > world.height / 6 * 4) { mineral = mineral + 1; }
-                if (y > world.height / 6 * 5) { mineral = mineral + 1; }
-                if (mineral > 999) { mineral = 999; }
+            if (y > world.height / p.mineralBand1Den * p.mineralBand1Num) {
+                mineral = mineral + p.mineralGain;
+                if (y > world.height / p.mineralBand2Den * p.mineralBand2Num) { mineral = mineral + p.mineralGain; }
+                if (y > world.height / p.mineralBand3Den * p.mineralBand3Num) { mineral = mineral + p.mineralGain; }
+                if (mineral > p.mineralCap) { mineral = p.mineralCap; }
             }
         }
     }
@@ -591,7 +592,8 @@ public class Bot implements IBot
         if (bot.mnext != null) {
             a = a + 4;
         }
-        int hlt = a + 1 * (11 - (15 * bot.y / world.height) + t); // формула вычисления энергии ============================= SEZON!!!!!!!!!!
+        WorldParams p = world.params;
+        int hlt = a + 1 * (p.sunBase - (p.sunSlope * bot.y / world.height) + t); // формула вычисления энергии ============================= SEZON!!!!!!!!!!
 //        System.out.println(world.generation + ": " + bot.health + " + " + hlt);
         if (hlt > 0) {
             bot.health = bot.health + hlt;   // прибавляем полученную энергия к энергии бота
@@ -606,13 +608,15 @@ public class Bot implements IBot
      * @param bot
      */
     public void botMineral2Energy(Bot bot) {
-        if (bot.mineral > 100) {   // максимальное количество минералов, которые можно преобразовать в энергию = 100
-            bot.mineral = bot.mineral - 100;
-            bot.health = bot.health + 400; // 1 минерал = 4 энергии
-            goBlue(bot, 100);  // бот от этого синеет
+        WorldParams p = world.params;
+        int max = p.mineralToEnergyMax;
+        if (bot.mineral > max) {   // максимальное количество минералов, которые можно преобразовать в энергию = 100
+            bot.mineral = bot.mineral - max;
+            bot.health = bot.health + p.mineralToEnergyRate * max; // 1 минерал = 4 энергии
+            goBlue(bot, max);  // бот от этого синеет
         } else {  // если минералов меньше 100, то все минералы переходят в энергию
             goBlue(bot, bot.mineral);
-            bot.health = bot.health + 4 * bot.mineral;
+            bot.health = bot.health + p.mineralToEnergyRate * bot.mineral;
             bot.mineral = 0;
         }
     }
@@ -663,7 +667,8 @@ public class Bot implements IBot
      */
     int botEat(Bot bot, int direction, int ra) { // на входе ссылка на бота, направлелие и флажок(относительное или абсолютное направление)
         // на выходе пусто - 2  стена - 3  органик - 4  бот - 5
-        bot.health = bot.health - 4; // бот теряет на этом 4 энергии в независимости от результата
+        WorldParams p = world.params;
+        bot.health = bot.health - p.eatCost; // бот теряет на этом 4 энергии в независимости от результата
         int xt;
         int yt;
         if (ra == 0) {  // вычисляем координату клетки, с которой хочет скушать бот (относительное направление)
@@ -682,8 +687,8 @@ public class Bot implements IBot
         // осталось 2 варианта: ограника или бот
         else if (world.matrix[xt][yt].alive <= LV_ORGANIC_SINK) {   // если там оказалась органика
             deleteBot(world.matrix[xt][yt]);                           // то удаляем её из списков
-            bot.health = bot.health + 100; //здоровье увеличилось на 100
-            goRed(this, 100);                                     // бот покраснел
+            bot.health = bot.health + p.organicEnergy; //здоровье увеличилось на 100
+            goRed(this, p.organicEnergy);                                     // бот покраснел
             return 4;                                               // возвращаем 4
         }
         //--------- дошли до сюда, значит впереди живой бот -------------------
@@ -695,7 +700,7 @@ public class Bot implements IBot
             bot.mineral = min0 - min1; // количество минералов у бота уменьшается на количество минералов у жертвы
             // типа, стесал свои зубы о панцирь жертвы
             deleteBot(world.matrix[xt][yt]);          // удаляем жертву из списков
-            int cl = 100 + (hl / 2);           // количество энергии у бота прибавляется на 100+(половина от энергии жертвы)
+            int cl = p.preyEnergy + (hl / 2);           // количество энергии у бота прибавляется на 100+(половина от энергии жертвы)
             bot.health = bot.health + cl;
             goRed(this, cl);                    // бот краснеет
             return 5;                              // возвращаем 5
@@ -708,7 +713,7 @@ public class Bot implements IBot
         //------ то здоровьем проламываем минералы ---------------------------
         if (bot.health >= 2 * min1) {
             deleteBot(world.matrix[xt][yt]);         // удаляем жертву из списков
-            int cl = 100 + (hl / 2) - 2 * min1; // вычисляем, сколько энергии смог получить бот
+            int cl = p.preyEnergy + (hl / 2) - 2 * min1; // вычисляем, сколько энергии смог получить бот
             bot.health = bot.health + cl;
             if (cl < 0) { cl = 0; } //========================================================================================ЗАПЛАТКА!!!!!!!!!!! - энергия не должна быть отрицательной
 
@@ -876,7 +881,8 @@ public class Bot implements IBot
      * рождение нового бота делением
      */
     private void botDouble(Bot bot) {
-        bot.health = bot.health - 150;      // бот затрачивает 150 единиц энергии на создание копии
+        final WorldParams p = world.params;
+        bot.health = bot.health - p.divisionCost;      // бот затрачивает 150 единиц энергии на создание копии
         if (bot.health <= 0) return; // если у него было меньше 150, то пора помирать
 
         int n = findEmptyDirection(bot);    // проверим, окружен ли бот
@@ -893,7 +899,7 @@ public class Bot implements IBot
         System.arraycopy(bot.mind, 0, newbot.mind, 0, MIND_SIZE);
 
         SplittableRandom random = world.getRandom();
-        if (random.nextDouble() < 0.25) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
+        if (random.nextDouble() < p.mutationChance) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
             byte ma = (byte) random.nextInt(MIND_SIZE);  // 0..63
             byte mc = (byte) random.nextInt(MIND_SIZE);  // 0..63
             newbot.mind[ma] = mc;
@@ -930,7 +936,8 @@ public class Bot implements IBot
         // если обе ссылки больше 0, то бот уже внутри цепочки
         if ((pbot != null) && (nbot != null)) return; // поэтому выходим без создания нового бота
 
-        bot.health = bot.health - 150; // бот затрачивает 150 единиц энергии на создание копии
+        final WorldParams p = world.params;
+        bot.health = bot.health - p.divisionCost; // бот затрачивает 150 единиц энергии на создание копии
         if (bot.health <= 0) return; // если у него было меньше 150, то пора помирать
         int n = findEmptyDirection(bot); // проверим, окружен ли бот
 
@@ -946,7 +953,7 @@ public class Bot implements IBot
         System.arraycopy(bot.mind, 0, newbot.mind, 0, MIND_SIZE);    // копируем геном в нового бота
 
         SplittableRandom random = world.getRandom();
-        if (random.nextDouble() < 0.25) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
+        if (random.nextDouble() < p.mutationChance) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
             byte ma = (byte) random.nextInt(MIND_SIZE);  // 0..63
             byte mc = (byte) random.nextInt(MIND_SIZE);  // 0..63
             newbot.mind[ma] = mc;
@@ -1004,7 +1011,8 @@ public class Bot implements IBot
                 t = 2;
             }
         }
-        int hlt = 10 - (15 * bot.y / world.height) + t; // ====================================================== SEZON!!!!!!!!!!!!!!!!!!
+        WorldParams p = world.params;
+        int hlt = (p.sunBase - 1) - (p.sunSlope * bot.y / world.height) + t; // на 1 меньше, чем в botEatSun (как и раньше: 10 против 11) // ====================================================== SEZON!!!!!!!!!!!!!!!!!!
         if (hlt >= 3) {
             return 1;
         } else {
@@ -1028,6 +1036,7 @@ public class Bot implements IBot
         }
         // это горячее место: сравниваем геном по 8 байт за раз
         int dif = 0;    // счетчик несовпадений в геноме
+        final int maxDiff = world.params.kinshipMaxDiff;
         for (int i = 0; i < MIND_SIZE; i += 8) {
             long d = (long) MIND_LONG.get(bot0.mind, i) ^ (long) MIND_LONG.get(bot1.mind, i);
             if (d != 0) {
@@ -1036,7 +1045,7 @@ public class Bot implements IBot
                 d |= d >>> 2;
                 d |= d >>> 1;
                 dif += Long.bitCount(d & 0x0101010101010101L);
-                if (dif >= 2) {
+                if (dif > maxDiff) {
                     return 0;
                 } // если несовпадений в генеме больше 1
             }     // то боты не родственики

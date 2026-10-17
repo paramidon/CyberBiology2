@@ -45,6 +45,12 @@ public class World implements IWorld
 	public int population;
 	public int organic;
 
+	/**
+	 * Параметры правил. Читаются ботами в потоке мира; менять только целиком (копией)
+	 * через {@link #setParams(WorldParams)} - из UI это {@code enqueue(w -> w.setParams(p))}.
+	 */
+	WorldParams params = WorldParams.defaults();
+
 	/** Единственный генератор случайных чисел мира. Используется только потоком мира. */
 	private SplittableRandom random;
 	private long seed;
@@ -81,6 +87,9 @@ public class World implements IWorld
 		organic = 0;
 		recorder = new RecordManager(this);
 		setSeed(System.currentTimeMillis());
+		// мир с окном берет параметры из properties.xml; без окна (тесты, бенчмарк) - умолчания
+		ProjectProperties props = win == null ? null : win.getProperties();
+		params = WorldParams.load(props);
 	}
 	public World(IWindow win, int width, int height)
 	{
@@ -120,6 +129,21 @@ public class World implements IWorld
 	public long getSeed()
 	{
 		return seed;
+	}
+
+	/** Текущие параметры правил (не менять поля на месте, см. {@link #setParams(WorldParams)}). */
+	public WorldParams getParams()
+	{
+		return params;
+	}
+
+	/**
+	 * Подставляет параметры правил (берется проверенная копия). Вызывать до запуска
+	 * или в потоке мира через {@link #enqueue(Consumer)}.
+	 */
+	public void setParams(WorldParams newParams)
+	{
+		this.params = newParams.copy().clamp();
 	}
 
 	@Override
