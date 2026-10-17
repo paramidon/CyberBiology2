@@ -1,0 +1,280 @@
+package ru.cyberbiology.test;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+import javax.swing.JPanel;
+
+import ru.cyberbiology.test.view.ViewBasic;
+
+/**
+ * Бенчмарк мира. Сравнивать можно ТОЛЬКО запуски с одного и того же файла (dump):
+ * свободно растущие миры отличаются по скорости в разы в зависимости от экосистемы.
+ *
+ * Запуск (из корня проекта; в Linux/macOS вместо gradlew.bat - ./gradlew):
+ * <pre>
+ *   gradlew.bat bench --args="dump [seed=1] [gens=14000] [file=build/bench/world.dump]"
+ *   gradlew.bat bench --args="run  [file=build/bench/world.dump] [gens=2000] [warmup=1000] [repeats=5]"
+ * </pre>
+ * {@code dump}: мир 480x250, зерно seed, Адам, gens поколений без окна, затем сохранение в файл.
+ * Умолчание 14000 поколений при seed=1 дает "полный мир" (~14 тыс. живых, ~93 тыс. органики, ~13 тыс. пусто).
+ * {@code run}: загружает файл и замеряет gens поколений; каждые 10 поколений рисует мир через ViewBasic
+ * (на невидимой панели 1922x1002). Перед замером - прогрев JIT на отдельной копии (warmup поколений),
+ * замер повторяется repeats раз, каждый раз с чистой копии из файла и с одним и тем же зерном 1,
+ * поэтому хеш мира в конце должен совпадать от запуска к запуску, а при чистой оптимизации - и
+ * между версиями кода.
+ * Печатается: поколений/с, мс на поколение, из них отрисовка, число объектов (живые, органика, пусто).
+ * Шум между повторами на загруженной машине до +-20%: для сравнения берите ЛУЧШИЙ результат (и больше repeats).
+ *
+ * Формат файла: gzip, DataOutputStream: magic, width, height, число ботов, затем у каждого бота поля
+ * как в снимке мира (adr, x, y, health, mineral, alive, c_red, c_green, c_blue, direction,
+ * координаты prev/next многоклеточного, 64 байта генома).
+ */
+public class Bench
+{
+	static final int WIDTH = 480;
+	static final int HEIGHT = 250;
+	static final int DEFAULT_DUMP_GENS = 14000;
+	static final String DEFAULT_FILE = "build/bench/world.dump";
+	static final long RUN_SEED = 1;
+	static final int RENDER_EVERY = 10;
+	private static final int MAGIC = 0xCB0DA7A1;
+
+	public static void main(String[] args) throws Exception
+	{
+		System.setProperty("java.awt.headless", "true");
+		if (args.length == 0)
+		{
+			usage();
+			return;
+		}
+		switch (args[0])
+		{
+			case "dump" -> dump(parseLong(args, 1, 1), (int) parseLong(args, 2, DEFAULT_DUMP_GENS),
+					arg(args, 3, DEFAULT_FILE));
+			case "run" -> run(arg(args, 1, DEFAULT_FILE), (int) parseLong(args, 2, 2000),
+					(int) parseLong(args, 3, 1000), (int) parseLong(args, 4, 5));
+			default -> usage();
+		}
+	}
+
+	private static void usage()
+	{
+		System.out.println(
+				"Использование: bench --args=\"dump [seed] [gens] [file]\" | \"run [file] [gens] [warmup] [repeats]\"");
+		System.out.println("Подробности - в javadoc класса Bench.");
+	}
+
+	private static String arg(String[] args, int i, String def)
+	{
+		return args.length > i ? args[i] : def;
+	}
+
+	private static long parseLong(String[] args, int i, long def)
+	{
+		return args.length > i ? Long.parseLong(args[i]) : def;
+	}
+
+	// ============================== dump ==============================
+
+	static void dump(long seed, int gens, String file) throws IOException
+	{
+		World world = new World(null, WIDTH, HEIGHT, seed);
+		world.generateAdam();
+		long t0 = System.nanoTime();
+		for (int done = 0; done < gens;)
+		{
+			int n = Math.min(1000, gens - done);
+			world.runHeadless(n);
+			done += n;
+			System.out.printf("  поколение %d: %s%n", world.generation, Counts.of(world));
+		}
+		double sec = (System.nanoTime() - t0) / 1e9;
+		write(world, Path.of(file));
+		System.out.printf("dump: seed=%d, %dx%d, %d поколений за %.1f с (%.0f пок/с) -> %s%n", seed, WIDTH, HEIGHT,
+				gens, sec, gens / sec, file);
+		System.out.println("  " + Counts.of(world) + String.format(", хеш=0x%016x", WorldHash.of(world)));
+	}
+
+	static void write(World world, Path file) throws IOException
+	{
+		if (file.getParent() != null)
+			Files.createDirectories(file.getParent());
+		int count = 0;
+		for (Bot[] column : world.matrix)
+			for (Bot b : column)
+				if (b != null)
+					count++;
+		try (DataOutputStream out = new DataOutputStream(
+				new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file)), 1 << 16)))
+		{
+			out.writeInt(MAGIC);
+			out.writeInt(world.width);
+			out.writeInt(world.height);
+			out.writeInt(count);
+			for (int y = 0; y < world.height; y++)
+			{
+				for (int x = 0; x < world.width; x++)
+				{
+					Bot b = world.matrix[x][y];
+					if (b == null)
+						continue;
+					out.writeInt(b.adr);
+					out.writeInt(b.x);
+					out.writeInt(b.y);
+					out.writeInt(b.health);
+					out.writeInt(b.mineral);
+					out.writeInt(b.alive);
+					out.writeInt(b.c_red);
+					out.writeInt(b.c_green);
+					out.writeInt(b.c_blue);
+					out.writeInt(b.direction);
+					out.writeInt(b.mprev != null ? b.mprev.x : -1);
+					out.writeInt(b.mprev != null ? b.mprev.y : -1);
+					out.writeInt(b.mnext != null ? b.mnext.x : -1);
+					out.writeInt(b.mnext != null ? b.mnext.y : -1);
+					out.write(b.mind);
+				}
+			}
+		}
+	}
+
+	/** Загружает мир из файла дампа; генератор случайных чисел получает зерно seed. */
+	static World load(Path file, long seed) throws IOException
+	{
+		try (DataInputStream in = new DataInputStream(
+				new BufferedInputStream(new GZIPInputStream(Files.newInputStream(file)), 1 << 16)))
+		{
+			if (in.readInt() != MAGIC)
+				throw new IOException("Не файл дампа бенчмарка: " + file);
+			int width = in.readInt();
+			int height = in.readInt();
+			int count = in.readInt();
+			World world = new World(null, width, height, seed);
+			for (int i = 0; i < count; i++)
+			{
+				Bot b = new Bot(world);
+				b.adr = in.readInt();
+				b.x = in.readInt();
+				b.y = in.readInt();
+				b.health = in.readInt();
+				b.mineral = in.readInt();
+				b.alive = in.readInt();
+				b.c_red = in.readInt();
+				b.c_green = in.readInt();
+				b.c_blue = in.readInt();
+				b.direction = in.readInt();
+				b.mprevX = in.readInt();
+				b.mprevY = in.readInt();
+				b.mnextX = in.readInt();
+				b.mnextY = in.readInt();
+				in.readFully(b.mind);
+				world.setBot(b);
+			}
+			world.restoreLinks();
+			return world;
+		}
+	}
+
+	// ============================== run ==============================
+
+	static void run(String file, int gens, int warmup, int repeats) throws IOException
+	{
+		Path path = Path.of(file);
+		if (!Files.exists(path))
+		{
+			System.out.println("Нет файла " + file + ": сначала выполните dump");
+			return;
+		}
+		World first = load(path, RUN_SEED);
+		System.out.printf("run: %s, %dx%d, замер %d поколений x %d, прогрев %d, отрисовка каждые %d%n", file,
+				first.width, first.height, gens, repeats, warmup, RENDER_EVERY);
+		System.out.println("  начало: " + Counts.of(first));
+
+		ViewBasic view = new ViewBasic();
+		JPanel canvas = new JPanel();
+		canvas.setSize(first.width * World.BOTW + 2, first.height * World.BOTH + 2);
+
+		if (warmup > 0)
+			timed(load(path, RUN_SEED), warmup, view, canvas); // прогрев JIT, результат не учитывается
+
+		double[] rates = new double[repeats];
+		long hash = 0;
+		for (int r = 0; r < repeats; r++)
+		{
+			World world = load(path, RUN_SEED);
+			Result res = timed(world, gens, view, canvas);
+			rates[r] = res.gens / res.totalSec();
+			hash = WorldHash.of(world);
+			System.out.printf("  #%d: %.1f пок/с (%.3f мс/пок, из них отрисовка %.3f мс/пок, кадров %d), конец: %s%n",
+					r + 1, rates[r], 1000 * res.totalSec() / res.gens, 1000 * res.renderNs / 1e9 / res.gens,
+					res.frames, Counts.of(world));
+		}
+		double[] sorted = rates.clone();
+		Arrays.sort(sorted);
+		System.out.printf("ИТОГ: медиана %.1f пок/с, лучший %.1f пок/с, хеш мира в конце 0x%016x%n",
+				repeats > 0 ? sorted[repeats / 2] : 0, repeats > 0 ? sorted[repeats - 1] : 0, hash);
+	}
+
+	private record Result(int gens, long totalNs, long renderNs, int frames)
+	{
+		double totalSec()
+		{
+			return totalNs / 1e9;
+		}
+	}
+
+	private static Result timed(World world, int gens, ViewBasic view, JPanel canvas)
+	{
+		long renderNs = 0;
+		int frames = 0;
+		long t0 = System.nanoTime();
+		for (int done = 0; done < gens; done += RENDER_EVERY)
+		{
+			int n = Math.min(RENDER_EVERY, gens - done);
+			world.runHeadless(n);
+			long r0 = System.nanoTime();
+			view.paint(world, canvas);
+			renderNs += System.nanoTime() - r0;
+			frames++;
+		}
+		return new Result(gens, System.nanoTime() - t0, renderNs, frames);
+	}
+
+	// ============================== счетчики ==============================
+
+	private record Counts(int alive, int organic, int empty)
+	{
+		static Counts of(World world)
+		{
+			int alive = 0;
+			int organic = 0;
+			for (Bot[] column : world.matrix)
+				for (Bot b : column)
+				{
+					if (b == null)
+						continue;
+					if (b.alive == Bot.LV_ALIVE)
+						alive++;
+					else
+						organic++;
+				}
+			return new Counts(alive, organic, world.width * world.height - alive - organic);
+		}
+
+		@Override
+		public String toString()
+		{
+			return String.format("живых %d, органики %d, пусто %d (всего объектов %d)", alive, organic, empty,
+					alive + organic);
+		}
+	}
+}
