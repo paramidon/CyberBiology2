@@ -27,7 +27,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T6 | Editing tools: inspect panel, erase, place organic/bot, brush | Sonnet 5.5 | T3, T4 | ☐ |
 | T7 | Rule bug fixes (genes 31/49, `botEat`, `goGreen`, clamps) behind a flag | Haiku 5.5 | T2 | ☐ |
 | T8 | Organic matter: `LV_ORGANIC_HOLD`, decay, alternate scan order | Sonnet 5.5 | T2, T7 | ☐ |
-| T9 | World parameters (config file + dialog) | Sonnet 5.5 | T1 | ☐ |
+| T9 | World parameters (config file + dialog) | Sonnet 5.5 | T1 | ☑ |
 | T10 | Seasons / day-night sun cycle | Haiku 5.5 | T9 | ☐ |
 | T11 | Statistics charts + lineage colouring view | Sonnet 5.5 | T3 | ☐ |
 | T12 | Genome editor | Sonnet 5.5 | T6 | ☐ |
@@ -411,10 +411,19 @@ Only do this if full worlds are still too slow after T8 and T13.
 
 ## T3 notes
 
-- `World.BASE_GPS` (60) is the ×1 speed; `MainWindow.SPEEDS = {1,2,4,8,16}`. The chosen speed lives in `MainWindow.speedIndex` (works before the world exists) and is applied to the world in `ensureWorld()`/`setSpeed()`. T9 should move `BASE_GPS` into the parameters.
+- `World.BASE_GPS` (60) is the ×1 speed; `MainWindow.SPEEDS = {1,2,4,8,16}`. The chosen speed lives in `MainWindow.speedIndex` (works before the world exists) and is applied to the world in `ensureWorld()`/`setSpeed()`. T9 should move `BASE_GPS` into the parameters. **TODO (left by T9):** `BASE_GPS` and the speed constants were NOT moved into `WorldParams`, because T3b reworks the speed ladder in `MainWindow`/`World`; whoever finishes T3b should add a `baseGps` entry to `WorldParams.SPECS` (it then gets the file persistence and the dialog row for free).
 - `MainWindow.refreshControls()` is the single place that syncs the toolbar, hotkeys and the «Запустить/Пауза» menu item with the world state (called from actions and from every `paint()`, so a world paused by an exception is reflected too).
 - Frames: `World.FRAME_INTERVAL_NANOS` = 30 ms, checked after each generation; plus one paint on pause and after steps. Hotkeys are bound to key codes (`VK_SPACE`, `VK_OPEN/CLOSE_BRACKET`), so they work in the Russian layout; toolbar buttons are non-focusable so Space never "presses" a button.
 - New toolbar sits in `BorderLayout.NORTH`; T4 adds its «Легенда»/«Зоны» toggles there.
+
+## T9 notes
+
+- `WorldParams` (mutable POD with public fields, UI-independent): defaults reproduce the old rules exactly (determinism hash and bench dump/run hashes unchanged). `WorldParams.SPECS` is the single list of parameters (key, Russian label, bounds, getter/setter); file load/store, clamping, copy and the dialog are all generated from it. **To add a parameter: add the field + one `SPECS` entry + use it in `Bot`.**
+- `world.params` is read by `Bot` (once per step into a local `final WorldParams p`). Never mutate `world.params` in place: from the UI use `world.enqueue(w -> w.setParams(copy))` (applied between generations, `setParams` stores a clamped copy). Headless worlds (`window == null`) use `WorldParams.defaults()`; a world with a window loads `world.*` keys from `properties.xml` in its constructor (so T5's «Новый мир» gets the saved parameters automatically).
+- Dialog: `WorldParamsDialog`, File menu → «Параметры мира...». OK saves to `properties.xml` and applies to the live world; «По умолчанию» refills the fields.
+- Parameters included: step cost, division threshold/cost, mutation chance, kinship max diff, sun base/slope, three mineral depth bands (fractions as numerator/denominator, `height / den * num`, kept as integer division on purpose: `height/2` and `height/6*3` differ), mineral gain per band and cap, organic energy, prey base energy, eat cost, mineral→energy rate and per-command cap. `isHealthGrow` uses `sunBase - 1` and `sunSlope`, keeping the old 10-vs-11 oddity (T7 owns it).
+- NOT included: `BASE_GPS` (see T3 notes), `organicLifetime` (T8 not implemented yet), season parameters (T10 not implemented yet), world size (it is derived from the window size when the world is created, there is no size setting yet; T5 may add one).
+- Bench (same dump, 2000 gens, best of 7, loaded machine): before 581.6 gen/s, after 589.4 gen/s; end-of-run hash `0x26dab7d5a1c1e75e` identical before and after; dump hash `0x83d6acb9fe58dd3b` identical.
 
 ## Backlog
 

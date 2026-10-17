@@ -240,6 +240,10 @@ public class MainWindow extends JFrame implements IWindow
         });
 
 
+        JMenuItem paramsItem = new JMenuItem("Параметры мира...");
+        fileMenu.add(paramsItem);
+        paramsItem.addActionListener(e -> WorldParamsDialog.show(this));
+
         fileMenu.addSeparator();
 
         JMenuItem exitItem = new JMenuItem("Выйти");
