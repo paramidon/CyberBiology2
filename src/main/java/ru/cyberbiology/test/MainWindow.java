@@ -12,12 +12,18 @@ import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
+import javax.swing.AbstractAction;
+import javax.swing.ActionMap;
 import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.InputMap;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -27,6 +33,9 @@ import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.JToolBar;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 // Тест
@@ -61,6 +70,15 @@ public class MainWindow extends JFrame implements IWindow
     public JLabel frameSavedCounterLabel = new JLabel("");
     public JLabel frameSkipSizeLabel = new JLabel("");
     public JLabel seedLabel = new JLabel("");
+
+    /** Множители скорости относительно {@link World#BASE_GPS}: «Стандартная», ×2, ×4, ×8, ×16 */
+    static final int[] SPEEDS = {1, 2, 4, 8, 16};
+    /** Выбранная скорость (индекс в {@link #SPEEDS}); хранится в окне, чтобы действовала и до создания мира. Только EDT. */
+    int speedIndex = 0;
+    JButton pauseButton = new JButton("Запустить");
+    JButton stepButton = new JButton("Шаг");
+    JToggleButton[] speedButtons = new JToggleButton[SPEEDS.length];
+    JLabel actualGpsLabel = new JLabel();
     /** буфер для отрисовки ботов */
     public volatile Image buffer	= null;
     /** актуальный отрисовщик*/
@@ -111,6 +129,8 @@ public class MainWindow extends JFrame implements IWindow
 
         container.setLayout(new BorderLayout());// у этого лейаута приятная особенность - центральная часть растягивается автоматически
         container.add(paintPanel, BorderLayout.CENTER);// добавляем нашу карту в центр
+        container.add(createSpeedToolBar(), BorderLayout.NORTH);
+        installHotkeys();
 
 
         JPanel statusPanel = new JPanel(new FlowLayout());
@@ -162,9 +182,7 @@ public class MainWindow extends JFrame implements IWindow
         {
             public void actionPerformed(ActionEvent e)
             {
-            	ensureWorld();
-            	world.togglePause();
-            	updateRunItem();
+            	togglePauseAction();
             }
         });
         snapShotItem = new JMenuItem("Сделать снимок");
@@ -252,6 +270,7 @@ public class MainWindow extends JFrame implements IWindow
         this.setJMenuBar(menuBar);
 
         view = views[0];
+        refreshControls();
         this.pack();
         this.setVisible(true);
         setExtendedState(MAXIMIZED_BOTH);
@@ -269,14 +288,112 @@ public class MainWindow extends JFrame implements IWindow
         	int width = Math.max((paintPanel.getWidth()-2)/BOTW, 1);// Ширина доступной части экрана для рисования карты
         	int height = Math.max((paintPanel.getHeight()-2)/BOTH, 1);// Боты 4 пикселя
         	world = new World(window,width,height);
+        	world.setTargetGenerationsPerSecond(speedGps());
         	world.generateAdam();
         	seedLabel.setText(" Сид: " + world.getSeed());
         	world.requestPaint();
     	}
     }
-    void updateRunItem()
+    /** Целевая скорость для выбранного множителя, поколений в секунду */
+    double speedGps()
     {
-    	runItem.setText(world.isPaused() ? "Продолжить" : "Пауза");
+    	return SPEEDS[speedIndex] * World.BASE_GPS;
+    }
+    /** Панель скорости: пауза, шаг, пять скоростей и фактическая скорость. */
+    JToolBar createSpeedToolBar()
+    {
+    	JToolBar bar = new JToolBar();
+    	bar.setFloatable(false);
+
+    	// кнопки не берут фокус: иначе Space нажал бы сфокусированную кнопку, а не поставил паузу
+    	pauseButton.setFocusable(false);
+    	pauseButton.setToolTipText("Запустить / пауза (Пробел)");
+    	pauseButton.setPreferredSize(new Dimension(110, 26));
+    	pauseButton.addActionListener(e -> togglePauseAction());
+    	bar.add(pauseButton);
+
+    	stepButton.setFocusable(false);
+    	stepButton.setToolTipText("Одно поколение (только на паузе)");
+    	stepButton.addActionListener(e -> stepAction());
+    	bar.add(stepButton);
+
+    	bar.addSeparator();
+    	bar.add(new JLabel(" Скорость: "));
+    	ButtonGroup group = new ButtonGroup();
+    	for(int i=0;i<SPEEDS.length;i++)
+    	{
+    		final int index = i;
+    		JToggleButton button = new JToggleButton(i==0 ? "Стандартная" : "×" + SPEEDS[i]);
+    		button.setFocusable(false);
+    		button.setToolTipText((int)(SPEEDS[i] * World.BASE_GPS) + " поколений/с (клавиши [ и ])");
+    		button.addActionListener(e -> setSpeed(index));
+    		group.add(button);
+    		bar.add(button);
+    		speedButtons[i] = button;
+    	}
+
+    	bar.addSeparator();
+    	actualGpsLabel.setPreferredSize(new Dimension(190, 18));
+    	actualGpsLabel.setToolTipText("Фактическая скорость; на заполненном мире может быть ниже выбранной");
+    	bar.add(actualGpsLabel);
+    	return bar;
+    }
+    /** Горячие клавиши, работающие при любом фокусе внутри окна. */
+    void installHotkeys()
+    {
+    	InputMap inputs = getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+    	ActionMap actions = getRootPane().getActionMap();
+    	// скобки привязаны к кодам клавиш, а не к символам: так они работают и в русской раскладке
+    	bindKey(inputs, actions, KeyEvent.VK_SPACE, "togglePause", this::togglePauseAction);
+    	bindKey(inputs, actions, KeyEvent.VK_CLOSE_BRACKET, "speedUp", () -> setSpeed(speedIndex + 1));
+    	bindKey(inputs, actions, KeyEvent.VK_OPEN_BRACKET, "speedDown", () -> setSpeed(speedIndex - 1));
+    }
+    private static void bindKey(InputMap inputs, ActionMap actions, int keyCode, String name, Runnable action)
+    {
+    	inputs.put(KeyStroke.getKeyStroke(keyCode, 0), name);
+    	actions.put(name, new AbstractAction()
+    	{
+    		public void actionPerformed(ActionEvent e)
+    		{
+    			action.run();
+    		}
+    	});
+    }
+    /** Запустить / поставить на паузу (кнопка, пункт меню и Space). Вызывать в EDT. */
+    void togglePauseAction()
+    {
+    	ensureWorld();
+    	world.togglePause();
+    	refreshControls();
+    }
+    /** Одно поколение; только на паузе. Вызывать в EDT. */
+    void stepAction()
+    {
+    	ensureWorld();
+    	if(world.isPaused())
+    		world.step(1);
+    	refreshControls();
+    }
+    /** Выбрать скорость по индексу (за границами - ничего не делает). Вызывать в EDT. */
+    void setSpeed(int index)
+    {
+    	if(index<0 || index>=SPEEDS.length) return;
+    	speedIndex = index;
+    	if(world!=null)
+    		world.setTargetGenerationsPerSecond(speedGps());
+    	refreshControls();
+    }
+    /** Приводит в соответствие с состоянием мира кнопки, пункт меню и метку скорости. Вызывать в EDT. */
+    void refreshControls()
+    {
+    	boolean paused = world==null || world.isPaused();
+    	String text = world==null ? "Запустить" : (paused ? "Продолжить" : "Пауза");
+    	runItem.setText(text);
+    	pauseButton.setText(text);
+    	stepButton.setEnabled(paused);
+    	speedButtons[speedIndex].setSelected(true);
+    	double gps = paused ? 0 : world.getActualGenerationsPerSecond();
+    	actualGpsLabel.setText(String.format(" Фактически: %.1f пок./с", gps));
     }
     /** Выход: корректно завершаем запись, если она велась */
     void exit()
@@ -453,7 +570,7 @@ public class MainWindow extends JFrame implements IWindow
 	        frameSkipSizeLabel.setText(frameSkip);
 	        if(!recording)
 	        	recordItem.setText("Начать запись");
-	        updateRunItem();
+	        refreshControls();
 	        paintPanel.repaint();
         });
     }

@@ -32,6 +32,11 @@ public class World implements IWorld
 	public static final int BOTW = 4;
 	public static final int BOTH = 4;
 
+	/** Базовая скорость («Стандартная», ×1), поколений в секунду. Остальные скорости - кратные ей. */
+	public static final double BASE_GPS = 60;
+	/** Не чаще одного кадра за это время (нс), независимо от скорости обсчета. 30 мс, а не 33: при 60 поколениях/с (16,7 мс) кадр выпадает на каждое второе поколение, т.е. ровно 30 кадров/с. */
+	static final long FRAME_INTERVAL_NANOS = 30_000_000L;
+
 	public int width;
 	public int height;
 
@@ -208,6 +213,7 @@ public class World implements IWorld
 	private void runWorker()
 	{
 		boolean dirty = false; // мир изменился после последней отрисовки
+		long lastPaint = System.nanoTime() - FRAME_INTERVAL_NANOS; // время последнего кадра
 		long gpsT0 = System.nanoTime();
 		int gpsGen0 = generation;
 		boolean gpsReset = true;
@@ -311,8 +317,9 @@ public class World implements IWorld
 						gpsGen0 = generation;
 					}
 				}
-				if (generation % 10 == 0)
-					paintNow = true; // отрисовка на экран через каждые ... шагов
+				// отрисовка по времени, а не по числу поколений: на любой скорости ~30 кадров/с
+				if (!paintNow && System.nanoTime() - lastPaint >= FRAME_INTERVAL_NANOS)
+					paintNow = true;
 			} else if (dirty)
 			{
 				paintNow = true; // на паузе рисуем актуальную картинку
@@ -320,6 +327,7 @@ public class World implements IWorld
 			if (paintNow)
 			{
 				paint();
+				lastPaint = System.nanoTime();
 				dirty = false;
 			}
 		}
@@ -351,6 +359,7 @@ public class World implements IWorld
 		synchronized (lock)
 		{
 			paused = true;
+			actualGps = 0;
 			pendingSteps = 0;
 			lock.notifyAll();
 		}
