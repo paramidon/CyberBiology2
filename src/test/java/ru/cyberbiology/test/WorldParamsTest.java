@@ -44,7 +44,7 @@ class WorldParamsTest
 	}
 
 	@Test
-	void defaultsGiveTheLegacyHash()
+	void defaultsGiveTheExpectedHash()
 	{
 		// явно заданные умолчания и умолчания, прошедшие через файл настроек, не меняют мир
 		WorldParams viaFile = new WorldParams();

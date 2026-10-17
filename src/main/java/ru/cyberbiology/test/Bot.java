@@ -5,6 +5,7 @@ import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
 import java.util.SplittableRandom;
 
+import ru.cyberbiology.test.gene.GeneAttack;
 import ru.cyberbiology.test.gene.GeneCareAbsolutelyDirection;
 import ru.cyberbiology.test.gene.GeneCareRelativeDirection;
 import ru.cyberbiology.test.gene.GeneChangeDirectionAbsolutely;
@@ -18,6 +19,7 @@ import ru.cyberbiology.test.gene.GeneGiveRelativeDirection;
 import ru.cyberbiology.test.gene.GeneIsHealthGrow;
 import ru.cyberbiology.test.gene.GeneIsMineralGrow;
 import ru.cyberbiology.test.gene.GeneIsMultiCell;
+import ru.cyberbiology.test.gene.GeneLookAbsoluteDirection;
 import ru.cyberbiology.test.gene.GeneLookRelativeDirection;
 import ru.cyberbiology.test.gene.GeneMineralToEnergy;
 import ru.cyberbiology.test.gene.GeneMutate;
@@ -50,47 +52,58 @@ public class Bot implements IBot
     public Bot mprev;
     public Bot mnext;
 
-    static IBotGeneController[] geneController= new IBotGeneController[64];
+    /** Команды генома по прежним правилам (World.fixedRules = false): команды 31 и 49 не назначены. */
+    static final IBotGeneController[] geneControllerOld = new IBotGeneController[64];
+    /** Команды генома с исправлениями T7 (World.fixedRules = true, по умолчанию): плюс 31 и 49. */
+    static final IBotGeneController[] geneController = new IBotGeneController[64];
     static
     {
-	    geneController[23]	= new GeneChangeDirectionRelative(); //23 сменить направление относительно
-	    geneController[24]	= new GeneChangeDirectionAbsolutely(); //24 сменить направление абсолютно
-	    geneController[25]	= new GenePhotosynthesis();//25 фотосинтез
-	    geneController[26]	= new GeneStepInRelativeDirection();//26 шаг   в относительном направлении
-	    geneController[27]	= new GeneStepInAbsolutelyDirection();//27 шаг   в абсолютном направлении
-	    geneController[28]	= new GeneEatRelativeDirection();//28 шаг  съесть в относительном направлении
-	    geneController[29]	= new GeneEatAbsoluteDirection();//29 шаг  съесть в абсолютном направлении
-	    geneController[30]	= new GeneLookRelativeDirection();//30 шаг  посмотреть в относительном направлении
+	    geneControllerOld[23]	= new GeneChangeDirectionRelative(); //23 сменить направление относительно
+	    geneControllerOld[24]	= new GeneChangeDirectionAbsolutely(); //24 сменить направление абсолютно
+	    geneControllerOld[25]	= new GenePhotosynthesis();//25 фотосинтез
+	    geneControllerOld[26]	= new GeneStepInRelativeDirection();//26 шаг   в относительном направлении
+	    geneControllerOld[27]	= new GeneStepInAbsolutelyDirection();//27 шаг   в абсолютном направлении
+	    geneControllerOld[28]	= new GeneEatRelativeDirection();//28 шаг  съесть в относительном направлении
+	    geneControllerOld[29]	= new GeneEatAbsoluteDirection();//29 шаг  съесть в абсолютном направлении
+	    geneControllerOld[30]	= new GeneLookRelativeDirection();//30 шаг  посмотреть в относительном направлении
 	    
-	    geneController[32]	= new GeneCareRelativeDirection();//32 шаг делится   в относительном напралении
-	    geneController[42]	= geneController[32];
+	    geneControllerOld[32]	= new GeneCareRelativeDirection();//32 шаг делится   в относительном напралении
+	    geneControllerOld[42]	= geneControllerOld[32];
 	    
-	    geneController[33]	= new GeneCareAbsolutelyDirection();//33 шаг делится   в абсолютном напралении
-	    geneController[50]	= geneController[33];
+	    geneControllerOld[33]	= new GeneCareAbsolutelyDirection();//33 шаг делится   в абсолютном напралении
+	    geneControllerOld[50]	= geneControllerOld[33];
 	    
-	    geneController[34]	= new GeneGiveRelativeDirection();//34 шаг отдать   в относительном напралении
-	    geneController[51]	= geneController[34];
+	    geneControllerOld[34]	= new GeneGiveRelativeDirection();//34 шаг отдать   в относительном напралении
+	    geneControllerOld[51]	= geneControllerOld[34];
 	    
-	    geneController[35]	= new GeneGiveAbsolutelyDirection();//35 шаг отдать   в абсолютном напралении
-	    geneController[52]	= geneController[35];
+	    geneControllerOld[35]	= new GeneGiveAbsolutelyDirection();//35 шаг отдать   в абсолютном напралении
+	    geneControllerOld[52]	= geneControllerOld[35];
 	    
-	    geneController[36]	= new GeneFlattenedHorizontally();//36 выравнится по горизонтали
-	    geneController[37]	= new GeneMyLevel();//37 высота бота
-	    geneController[38]	= new GeneMyHealth();//38 здоровье бота
-	    geneController[39]	= new GeneMyMineral();//39 минералы бота
-	    geneController[40]	= new GeneСreateCell();//40 создать клетку многоклеточного
-	    geneController[41]	= new GeneСreateBot();//40 создать клетку одноклеточного
+	    geneControllerOld[36]	= new GeneFlattenedHorizontally();//36 выравнится по горизонтали
+	    geneControllerOld[37]	= new GeneMyLevel();//37 высота бота
+	    geneControllerOld[38]	= new GeneMyHealth();//38 здоровье бота
+	    geneControllerOld[39]	= new GeneMyMineral();//39 минералы бота
+	    geneControllerOld[40]	= new GeneСreateCell();//40 создать клетку многоклеточного
+	    geneControllerOld[41]	= new GeneСreateBot();//40 создать клетку одноклеточного
 	    //42 занято
-	    geneController[43]	= new GeneFullAroud();//43  окружен ли бот
-	    geneController[44]	= new GeneIsHealthGrow();//44  окружен ли бот
-	    geneController[45]	= new GeneIsMineralGrow();//45  прибавляются ли минералы
-	    geneController[46]	= new GeneIsMultiCell();//46  многоклеточный
-	    geneController[47]	= new GeneMineralToEnergy();//47  преобразовать минералы в энерию
-	    geneController[48]	= new GeneMutate();//48  мутировать
+	    geneControllerOld[43]	= new GeneFullAroud();//43  окружен ли бот
+	    geneControllerOld[44]	= new GeneIsHealthGrow();//44  окружен ли бот
+	    geneControllerOld[45]	= new GeneIsMineralGrow();//45  прибавляются ли минералы
+	    geneControllerOld[46]	= new GeneIsMultiCell();//46  многоклеточный
+	    geneControllerOld[47]	= new GeneMineralToEnergy();//47  преобразовать минералы в энерию
+	    geneControllerOld[48]	= new GeneMutate();//48  мутировать
 	    
 	    
     }
     
+    static
+    {
+        // исправления T7: команды, которые были написаны, но не назначены (см. World.fixedRules)
+        System.arraycopy(geneControllerOld, 0, geneController, 0, geneController.length);
+        geneController[31] = new GeneLookAbsoluteDirection(); //31 посмотреть в абсолютном направлении
+        geneController[49] = new GeneAttack(); //49 генная атака
+    }
+
     public static final int MIND_SIZE = 64; //Объем генома
     public byte[] mind = new byte[MIND_SIZE];                // геном бота содержит 64 команды
     /** чтение генома блоками по 8 байт (для быстрого сравнения геномов) */
@@ -161,6 +174,8 @@ public class Bot implements IBot
 		  }
 
         final WorldParams p = world.params; // параметры мира: читаем один раз за ход
+        // таблица команд зависит от флага исправлений: его тоже читаем один раз за ход
+        final IBotGeneController[] genes = world.fixedRules ? geneController : geneControllerOld;
         IBotGeneController cont	= null;
         
         for (int cyc = 0; cyc < MIND_SIZE/4; cyc++)
@@ -168,7 +183,7 @@ public class Bot implements IBot
             int command = mind[adr];  // текущая команда
             
             // Получаем обработчика команды
-            cont	= geneController[command];
+            cont	= genes[command];
             if(cont!=null)// если обработчик такой команды назначен
             {
             	if(cont.onGene(this)) // передаем ему управление
@@ -669,6 +684,7 @@ public class Bot implements IBot
         // на выходе пусто - 2  стена - 3  органик - 4  бот - 5
         WorldParams p = world.params;
         bot.health = bot.health - p.eatCost; // бот теряет на этом 4 энергии в независимости от результата
+        if (world.fixedRules && bot.health < 0) { bot.health = 0; } // исправление T7: здоровье не уходит ниже нуля (отрицательное давало жертве лишние минералы)
         int xt;
         int yt;
         if (ra == 0) {  // вычисляем координату клетки, с которой хочет скушать бот (относительное направление)
@@ -688,7 +704,7 @@ public class Bot implements IBot
         else if (world.matrix[xt][yt].alive <= LV_ORGANIC_SINK) {   // если там оказалась органика
             deleteBot(world.matrix[xt][yt]);                           // то удаляем её из списков
             bot.health = bot.health + p.organicEnergy; //здоровье увеличилось на 100
-            goRed(this, p.organicEnergy);                                     // бот покраснел
+            goRed(bot, p.organicEnergy);                                     // бот покраснел
             return 4;                                               // возвращаем 4
         }
         //--------- дошли до сюда, значит впереди живой бот -------------------
@@ -702,13 +718,14 @@ public class Bot implements IBot
             deleteBot(world.matrix[xt][yt]);          // удаляем жертву из списков
             int cl = p.preyEnergy + (hl / 2);           // количество энергии у бота прибавляется на 100+(половина от энергии жертвы)
             bot.health = bot.health + cl;
-            goRed(this, cl);                    // бот краснеет
+            goRed(bot, cl);                    // бот краснеет
             return 5;                              // возвращаем 5
         }
         //если у жертвы минералов больше ----------------------
         bot.mineral = 0; // то бот израсходовал все свои минералы на преодоление защиты
         min1 = min1 - min0;       // у жертвы количество минералов тоже уменьшилось
-        world.matrix[xt][yt].mineral = min1 - min0;       // перезаписали минералы жертве =========================ЗАПЛАТКА!!!!!!!!!!!!
+        // исправление T7: минералы жертвы вычитаются один раз (прежний код вычитал второй раз)
+        world.matrix[xt][yt].mineral = world.fixedRules ? min1 : min1 - min0;       // перезаписали минералы жертве =========================ЗАПЛАТКА!!!!!!!!!!!!
         //------ если здоровья в 2 раза больше, чем минералов у жертвы  ------
         //------ то здоровьем проламываем минералы ---------------------------
         if (bot.health >= 2 * min1) {
@@ -717,11 +734,13 @@ public class Bot implements IBot
             bot.health = bot.health + cl;
             if (cl < 0) { cl = 0; } //========================================================================================ЗАПЛАТКА!!!!!!!!!!! - энергия не должна быть отрицательной
 
-            goRed(this, cl);                   // бот краснеет
+            goRed(bot, cl);                   // бот краснеет
             return 5;                             // возвращаем 5
         }
         //--- если здоровья меньше, чем (минералов у жертвы)*2, то бот погибает от жертвы
-        world.matrix[xt][yt].mineral = min1 - (bot.health / 2);  // у жертвы минералы истраченны
+        int victimLeft = min1 - (bot.health / 2);  // у жертвы минералы истраченны
+        // исправление T7: минералы жертвы не становятся отрицательными
+        world.matrix[xt][yt].mineral = world.fixedRules ? Math.max(victimLeft, 0) : victimLeft;
         bot.health = 0;  // здоровье уходит в ноль
         return 5;                       // возвращаем 5
     }
@@ -1063,7 +1082,8 @@ public class Bot implements IBot
      */
     void goGreen(Bot bot, int num) {  // добавляем зелени
         bot.c_green = bot.c_green + num;
-        if (bot.c_green + num > 255) {
+        // исправление T7: проверка была "c_green + num > 255" уже после прибавления num (num учитывался дважды)
+        if (bot.world.fixedRules ? bot.c_green > 255 : bot.c_green + num > 255) {
             bot.c_green = 255;
         }
         int nm = num / 2;
