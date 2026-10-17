@@ -29,7 +29,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T8 | Organic matter: `LV_ORGANIC_HOLD`, decay, alternate scan order | Sonnet 5.5 | T2, T7 | ☐ |
 | T9 | World parameters (config file + dialog) | Sonnet 5.5 | T1 | ☐ |
 | T10 | Seasons / day-night sun cycle | Haiku 5.5 | T9 | ☐ |
-| T11 | Statistics charts + lineage colouring view | Sonnet 5.5 | T3 | ☐ |
+| T11 | Statistics charts + lineage colouring view | Sonnet 5.5 | T3 | ☑ |
 | T12 | Genome editor | Sonnet 5.5 | T6 | ☐ |
 | T13 | Performance: replace gene-controller dispatch with a `switch` | Opus 5.5 | T2 | ☐ |
 | T14 | Performance (optional): struct-of-arrays world | Opus 5.5 | T13 | ☐ |
@@ -415,6 +415,13 @@ Only do this if full worlds are still too slow after T8 and T13.
 - `MainWindow.refreshControls()` is the single place that syncs the toolbar, hotkeys and the «Запустить/Пауза» menu item with the world state (called from actions and from every `paint()`, so a world paused by an exception is reflected too).
 - Frames: `World.FRAME_INTERVAL_NANOS` = 30 ms, checked after each generation; plus one paint on pause and after steps. Hotkeys are bound to key codes (`VK_SPACE`, `VK_OPEN/CLOSE_BRACKET`), so they work in the Russian layout; toolbar buttons are non-focusable so Space never "presses" a button.
 - New toolbar sits in `BorderLayout.NORTH`; T4 adds its «Легенда»/«Зоны» toggles there.
+
+## T11 notes
+
+- Package `ru.cyberbiology.test.stats`: `StatsCollector` (ring buffer of 2000 `StatsSample`), `StatsWindow` («Вид» → «Статистика…», four `LineChart`s, CSV export via `StatsCsv`), `GenomeHash` (64-bit genome hash, shared by the distinct-genome count and `ViewLineage`).
+- Collection runs on the world worker from `MainWindow.paint()` (`stats.onFrame(world, paused)`): one pass over the matrix per frame, at most every 200 ms while running, every repaint while paused (same generation replaces the last sample). History is cleared when the world object changes or the generation goes backwards (T5 «Новый мир»/load). The generation hot path is untouched; cost ≈ 0.8 ms per sample on the full-world dump (`gradlew bench --args="run"` prints it).
+- Predator / photosynthesizer / mineral share = dominant colour channel (ties: green, then red).
+- `ViewLineage` colours bots by genome hash (identical genome = identical colour; a mutant gets an unrelated colour). TODO after T4 is merged: replace `ViewLineage.getLegendDescription()` with `IView.getLegend()`.
 
 ## Backlog
 
