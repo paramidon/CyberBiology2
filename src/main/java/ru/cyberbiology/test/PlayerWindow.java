@@ -154,21 +154,6 @@ public class PlayerWindow extends JFrame implements IWindow
         JMenu fileMenu = new JMenu("File");
         JMenu openMenu = new JMenu("Открыть");
         fileMenu.add(openMenu);
-        /*
-        openItem.addActionListener(new ActionListener()
-        {           
-            public void actionPerformed(ActionEvent e)
-            {
-            	FileNameExtensionFilter filter = new FileNameExtensionFilter("*.cb.zip","*.*");
-                JFileChooser fc = new JFileChooser();
-                fc.setFileFilter(filter);
-                if (fc.showSaveDialog(window) == JFileChooser.APPROVE_OPTION)
-                {
-                	File f	= fc.getSelectedFile();
-                	openFile(f);
-                }
-            }           
-        });*/
         String dirName = MainWindow.window.getFileDirectory();
         File dir = new File(dirName==null||dirName.isEmpty() ? "." : dirName);
         File[] files	= dir.listFiles(new FilenameFilter()

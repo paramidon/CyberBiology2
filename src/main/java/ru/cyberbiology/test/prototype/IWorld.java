@@ -18,7 +18,11 @@ public interface IWorld
 
 	public void paint();
 
+	/** Настройки проекта; {@code null}, если у мира нет окна (тесты, бенчмарк). */
 	public ProjectProperties getProperties();
+
+	/** Сообщить об ошибке пользователю (окно показывает диалог, без окна - только stderr). Любой поток. */
+	public void reportError(String message);
 
 	public Bot[][] getWorldArray();
 

@@ -1,6 +1,7 @@
 package ru.cyberbiology.test;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.SplittableRandom;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -10,6 +11,7 @@ import ru.cyberbiology.test.prototype.IWorld;
 import ru.cyberbiology.test.prototype.record.IRecordManager;
 import ru.cyberbiology.test.record.v0.PlaybackManager;
 import ru.cyberbiology.test.record.v0.RecordManager;
+import ru.cyberbiology.test.record.v0.SnapshotReader;
 import ru.cyberbiology.test.util.ProjectProperties;
 
 /**
@@ -133,10 +135,20 @@ public class World implements IWorld
 		if (window != null)
 			window.paint();
 	}
+	/** Настройки проекта; {@code null}, если у мира нет окна (тесты, бенчмарк): вызывающий должен это учитывать. */
 	@Override
 	public ProjectProperties getProperties()
 	{
 		return window == null ? null : window.getProperties();
+	}
+
+	@Override
+	public void reportError(String message)
+	{
+		if (window != null)
+			window.showError(message);
+		else
+			System.err.println(message);
 	}
 
 	// ============================== одно поколение ==============================
@@ -289,7 +301,11 @@ public class World implements IWorld
 				paintRequested = false;
 			}
 
-			dirty |= applyEdits();
+			boolean edited = applyEdits();
+			dirty |= edited;
+			// пауза, пришедшая вместе с правкой (новый мир, загрузка снимка), не должна пропустить еще одно поколение
+			if (edited && runGeneration && !stepping && isPaused())
+				runGeneration = false;
 
 			if (runGeneration)
 			{
@@ -523,6 +539,49 @@ public class World implements IWorld
 
 		return;
 	}
+	/**
+	 * Начинает новый мир: заданный размер, зерно, один Адам, счетчики с нуля.
+	 * Вызывать в потоке мира: {@code world.enqueue(w -> w.resetWorld(...))}.
+	 */
+	public void resetWorld(int width, int height, long seed)
+	{
+		setSize(width, height);
+		clearCounters();
+		setSeed(seed);
+		generateAdam();
+	}
+
+	/**
+	 * Заменяет содержимое мира снимком: размер мира становится размером снимка, связи
+	 * многоклеточных восстанавливаются, поколение начинается с 0. Зерно задается явно, потому что
+	 * состояние генератора в снимок не входит. Вызывать в потоке мира.
+	 */
+	public void applySnapshot(SnapshotReader.Snapshot snapshot, long seed)
+	{
+		setSize(snapshot.width(), snapshot.height());
+		clearCounters();
+		setSeed(seed);
+		for (Bot bot : snapshot.bots())
+			setBot(bot);
+		restoreLinks();
+	}
+
+	/**
+	 * Читает файл снимка и загружает его в мир (см. {@link #applySnapshot}).
+	 * Файл читается целиком до изменения мира: при ошибке мир остается прежним.
+	 */
+	public void loadSnapshot(File file, long seed) throws IOException
+	{
+		applySnapshot(SnapshotReader.readSnapshot(file, this), seed);
+	}
+
+	private void clearCounters()
+	{
+		generation = 0;
+		population = 0;
+		organic = 0;
+	}
+
 	public void restoreLinks()
 	{
 		for (int y = 0; y < height; y++)
