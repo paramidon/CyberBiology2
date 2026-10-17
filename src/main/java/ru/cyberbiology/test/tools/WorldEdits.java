@@ -118,6 +118,22 @@ public final class WorldEdits
 		return bot;
 	}
 
+	/**
+	 * Заменяет геном живого бота (редактор генома). Бот должен быть жив и стоять в своей клетке мира
+	 * (его могли съесть или стереть, пока открыт редактор): иначе ничего не делает и возвращает {@code false}.
+	 * Значения приводятся к 0..63, как при установке бота. Указатель команды (adr), энергия и прочее не меняются.
+	 */
+	public static boolean setGenome(World world, Bot bot, byte[] genome)
+	{
+		if (genome == null || genome.length != Bot.MIND_SIZE)
+			throw new IllegalArgumentException("Геном должен быть из " + Bot.MIND_SIZE + " байт");
+		if (bot == null || bot.alive != Bot.LV_ALIVE || !inside(world, bot.x, bot.y) || world.matrix[bot.x][bot.y] != bot)
+			return false;
+		byte[] g = GenomeText.normalized(genome);
+		System.arraycopy(g, 0, bot.mind, 0, Bot.MIND_SIZE);
+		return true;
+	}
+
 	/** Копия генома живого бота в клетке или {@code null} (пусто, органика, вне мира) */
 	public static byte[] readGenome(World world, int x, int y)
 	{
