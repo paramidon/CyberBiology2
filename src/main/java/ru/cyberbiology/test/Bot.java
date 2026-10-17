@@ -144,6 +144,9 @@ public class Bot implements IBot
 	 */
 	public int lastStepGeneration = -1;
 
+	/** Номер поколения, в котором бот стал органикой (T8, исчезновение органики); -1 - не известно или не органика. */
+	public int organicSince = -1;
+
 	World world;
     public Bot(World world) {
     	this.world	= world;
@@ -169,7 +172,13 @@ public class Bot implements IBot
     	}*/
     	if (alive == LV_FREE || alive == LV_ORGANIC_HOLD || alive == LV_ORGANIC_SINK)
 		  {
-			botMove(this, 5, 1);
+			// T8: органика, которая во что-то упёрлась (дно, органика, бот), засыпает (LV_ORGANIC_HOLD):
+			// мир такую больше не обходит, пока клетка под ней не освободится (World.cellEmptied)
+			if (botMove(this, 5, 1) != 2 && alive == LV_ORGANIC_SINK && world.params.organicHold)
+			{
+				alive = LV_ORGANIC_HOLD;
+				world.holdUsed = true;
+			}
 		    	return;   //Это труп - выходим!
 		  }
 
@@ -513,6 +522,7 @@ public class Bot implements IBot
      */
     void bot2Organic(Bot bot) {
         bot.alive = LV_ORGANIC_SINK;       // отметим в массиве bots[], что бот органика
+        world.organicBorn(bot);            // T8: запомнить момент появления (для исчезновения органики)
         Bot pbot = bot.mprev;
         Bot nbot = bot.mnext;
         if (pbot != null){ pbot.mnext = null; } // удаление бота из многоклеточной цепочки
@@ -556,6 +566,7 @@ public class Bot implements IBot
     void moveBot(Bot bot, int xt, int yt) {
         world.matrix[xt][yt] = bot;
         world.matrix[bot.x][bot.y] = null;
+        world.cellEmptied(bot.x, bot.y); // T8: разбудить органику над освободившейся клеткой
         bot.x = xt;
         bot.y = yt;
     }
@@ -575,6 +586,7 @@ public class Bot implements IBot
         bot.mprev = null;
         bot.mnext = null;
         world.matrix[bot.x][bot.y] = null; // удаление бота с карты
+        world.cellEmptied(bot.x, bot.y);   // T8: разбудить органику над освободившейся клеткой
     }
 
 

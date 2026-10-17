@@ -2,6 +2,9 @@ package ru.cyberbiology.test;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.SplittableRandom;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -124,6 +127,10 @@ public class World implements IWorld
 		this.width = width;
 		this.height = height;
 		this.matrix = new Bot[width][height];
+		// служебное состояние органики относилось к прежней матрице
+		decayQueue.clear();
+		decayTracking = false;
+		holdUsed = false;
 	}
 
 	@Override
@@ -199,22 +206,38 @@ public class World implements IWorld
 												// полную итерацию кадра
 		if (rec)// вызываем обработчика "старт кадра"
 			recorder.startFrame();
-		sunScale = params.sunScale(generation); // сезоны: один раз за поколение, а не на каждого бота
+		final WorldParams p = params;
+		sunScale = p.sunScale(generation); // сезоны: один раз за поколение, а не на каждого бота
+		syncOrganic(p);
+		// порядок обхода по x: на нечетных поколениях справа налево, если включено (по y всегда сверху вниз)
+		final boolean reverse = p.scanAlternate && (generation & 1) == 1;
+		final int xFirst = reverse ? width - 1 : 0;
+		final int xStep = reverse ? -1 : 1;
 		// обновляем матрицу
 		for (int y = 0; y < height; y++)
 		{
-			for (int x = 0; x < width; x++)
+			for (int i = 0, x = xFirst; i < width; i++, x += xStep)
 			{
 				Bot bot = matrix[x][y];
+				if (bot == null)
+					continue;
+				if (bot.alive == Bot.LV_ORGANIC_HOLD)
+				{
+					// лежащая органика сама ничего не делает; в запись кадра она попадает как раньше
+					if (rec)
+						recorder.writeBot(bot, x, y);
+					continue;
+				}
 				// бот, уже сходивший в этом поколении (переместился сюда вниз/вправо), пропускаем
-				if (bot != null && bot.lastStepGeneration != generation)
+				if (bot.lastStepGeneration != generation)
 				{
 					bot.lastStepGeneration = generation;
 					bot.step(); // выполняем шаг бота
-					if (rec && matrix[x][y] != null)
+					if (rec && matrix[bot.x][bot.y] == bot)
 					{
-						// вызываем обработчика записи бота
-						recorder.writeBot(matrix[x][y], x, y);
+						// вызываем обработчика записи бота; пишем там, где бот стоит теперь:
+						// шагнувший вниз/вправо иначе не попадал в кадр совсем (в старой клетке пусто, а в новой его пропускает обход)
+						recorder.writeBot(bot, bot.x, bot.y);
 					}
 				}
 			}
@@ -222,6 +245,92 @@ public class World implements IWorld
 		if (rec)// вызываем обработчика "конец кадра"
 			recorder.stopFrame();
 		generation = generation + 1;
+	}
+
+	// ============================== органика (T8) ==============================
+
+	/**
+	 * Была ли органика переведена в {@link Bot#LV_ORGANIC_HOLD} с последней проверки. Нужно только для того, чтобы
+	 * при выключении {@link WorldParams#organicHold} один раз разбудить всю лежащую органику.
+	 */
+	boolean holdUsed;
+	/** Органика в порядке появления (по {@link Bot#organicSince}); ведется, только пока включен {@link WorldParams#organicLifetime} */
+	private final ArrayDeque<Bot> decayQueue = new ArrayDeque<>();
+	private boolean decayTracking;
+
+	/**
+	 * Клетка (x, y) освободилась: если над ней лежит органика, она снова начинает тонуть.
+	 * Вызывать из каждого места, которое делает {@code matrix[x][y] = null} (Bot.moveBot, Bot.deleteBot).
+	 */
+	public void cellEmptied(int x, int y)
+	{
+		if (y > 0)
+		{
+			Bot above = matrix[x][y - 1];
+			if (above != null && above.alive == Bot.LV_ORGANIC_HOLD)
+				above.alive = Bot.LV_ORGANIC_SINK;
+		}
+	}
+
+	/** Будит всю лежащую органику (после загрузки снимка и при выключении {@link WorldParams#organicHold}). */
+	public void wakeAllOrganic()
+	{
+		for (Bot[] column : matrix)
+			for (Bot b : column)
+				if (b != null && b.alive == Bot.LV_ORGANIC_HOLD)
+					b.alive = Bot.LV_ORGANIC_SINK;
+		holdUsed = false;
+	}
+
+	/** Бот только что стал органикой (смерть, правка): запоминаем поколение и ставим в очередь исчезновения. */
+	public void organicBorn(Bot bot)
+	{
+		bot.organicSince = generation;
+		if (decayTracking)
+			decayQueue.add(bot);
+	}
+
+	/** Вызывается в начале поколения: приводит служебное состояние органики в соответствие с параметрами и убирает истекшую. */
+	private void syncOrganic(WorldParams p)
+	{
+		if (!p.organicHold && holdUsed)
+			wakeAllOrganic();
+		int life = p.organicLifetime;
+		if (life > 0 && !decayTracking)
+		{
+			// исчезновение включили: органика, появившаяся раньше, отсчитывает срок от этого поколения
+			decayTracking = true;
+			decayQueue.clear();
+			ArrayList<Bot> all = new ArrayList<>();
+			for (int y = 0; y < height; y++)
+				for (int x = 0; x < width; x++)
+				{
+					Bot b = matrix[x][y];
+					if (b != null && b.alive <= Bot.LV_ORGANIC_SINK)
+					{
+						if (b.organicSince < 0 || b.organicSince > generation)
+							b.organicSince = generation;
+						all.add(b);
+					}
+				}
+			all.sort(Comparator.comparingInt(b -> b.organicSince)); // сортировка устойчивая: порядок обхода сохраняется
+			decayQueue.addAll(all);
+		} else if (life <= 0 && decayTracking)
+		{
+			decayTracking = false;
+			decayQueue.clear();
+		}
+		if (decayTracking)
+		{
+			Bot b;
+			while ((b = decayQueue.peek()) != null && generation - b.organicSince >= life)
+			{
+				decayQueue.poll();
+				// органику могли съесть или стереть, пока она ждала: тогда ее в клетке уже нет
+				if (b.alive <= Bot.LV_ORGANIC_SINK && matrix[b.x][b.y] == b)
+					b.deleteBot(b);
+			}
+		}
 	}
 
 	/**
@@ -603,6 +712,7 @@ public class World implements IWorld
 		for (Bot bot : snapshot.bots())
 			setBot(bot);
 		restoreLinks();
+		wakeAllOrganic(); // в снимке лежащая органика могла быть записана как LV_ORGANIC_HOLD
 	}
 
 	/**
