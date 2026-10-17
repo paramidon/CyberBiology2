@@ -1246,6 +1246,11 @@ public class Bot implements IBot
 	{
 		return mineral;
 	}
+	/** Обработчик команды (для инспектора и редактора генома); {@code null} - команды нет, это безусловный переход */
+	public static IBotGeneController getGeneController(int command)
+	{
+		return command >= 0 && command < geneController.length ? geneController[command] : null;
+	}
 	@Override
 	public void Double()
 	{
