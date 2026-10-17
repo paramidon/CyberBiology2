@@ -31,6 +31,13 @@ public interface IRecordManager
 
 	public void makeSnapShot();
 
+	/**
+	 * Ждет, пока запись допишется на диск.
+	 * @param timeoutMillis 0 - ждать без ограничения
+	 * @return true, если запись завершена
+	 */
+	public boolean awaitSaved(long timeoutMillis);
+
 	//public void deleteRecord();
 
 }

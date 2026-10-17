@@ -1,6 +1,9 @@
 package ru.cyberbiology.test;
 
 import java.io.File;
+import java.util.SplittableRandom;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
 
 import ru.cyberbiology.test.prototype.IWindow;
 import ru.cyberbiology.test.prototype.IWorld;
@@ -9,11 +12,20 @@ import ru.cyberbiology.test.record.v0.PlaybackManager;
 import ru.cyberbiology.test.record.v0.RecordManager;
 import ru.cyberbiology.test.util.ProjectProperties;
 
+/**
+ * Мир: матрица ботов и долгоживущий поток-обработчик.
+ *
+ * Состояния обработчика: RUNNING (считает поколения) и PAUSED (спит на мониторе),
+ * плюс счетчик "сделать N шагов" для пошагового режима на паузе.
+ * Поток создается один раз и не пересоздается при снятии с паузы.
+ *
+ * Менять мир из других потоков (например, из EDT) можно только через {@link #enqueue(Consumer)}:
+ * правки выполняются потоком мира между поколениями.
+ */
 public class World implements IWorld
 {
-	public World world;
 	public IWindow window;
-	
+
 	PlaybackManager playback;
 	IRecordManager recorder;
 
@@ -28,21 +40,52 @@ public class World implements IWorld
 	public int population;
 	public int organic;
 
-	boolean started;
-	Worker thread;
+	/** Единственный генератор случайных чисел мира. Используется только потоком мира. */
+	private SplittableRandom random;
+	private long seed;
+
+	// ===================== состояние обработчика (под защитой lock) =====================
+	private final Object lock = new Object();
+	private Thread worker;
+	private boolean paused = true;
+	private boolean terminated;
+	/** сколько поколений осталось сделать в пошаговом режиме */
+	private int pendingSteps;
+	/** запрошена перерисовка */
+	private boolean paintRequested;
+	/** целевая скорость, поколений в секунду; 0 или бесконечность - без ограничения */
+	private double targetGps = Double.POSITIVE_INFINITY;
+	/** нужно заново отсчитать t0/n для выдерживания скорости */
+	private boolean rebasePacing = true;
+	/** время начала отсчета (нс) и число поколений с этого момента */
+	private long paceT0;
+	private long paceN;
+
+	/** очередь правок мира от других потоков */
+	private final ConcurrentLinkedQueue<Edit> edits = new ConcurrentLinkedQueue<>();
+	private volatile double actualGps;
+
+	/** правка мира; modifies = false - только чтение, перерисовка не нужна */
+	private record Edit(Consumer<World> action, boolean modifies) {}
+
 	protected World(IWindow win)
 	{
-		world = this;
 		window = win;
 		population = 0;
 		generation = 0;
 		organic = 0;
 		recorder = new RecordManager(this);
+		setSeed(System.currentTimeMillis());
 	}
 	public World(IWindow win, int width, int height)
 	{
 		this(win);
 		this.setSize(width, height);
+	}
+	public World(IWindow win, int width, int height, long seed)
+	{
+		this(win, width, height);
+		setSeed(seed);
 	}
 
 	@Override
@@ -59,61 +102,388 @@ public class World implements IWorld
 		this.matrix[bot.x][bot.y] = bot;
 	}
 
+	/**
+	 * Задает зерно генератора случайных чисел (генератор пересоздается).
+	 * Вызывать до запуска или через {@link #enqueue(Consumer)}.
+	 */
+	public void setSeed(long seed)
+	{
+		this.seed = seed;
+		this.random = new SplittableRandom(seed);
+	}
+
+	public long getSeed()
+	{
+		return seed;
+	}
+
+	@Override
+	public SplittableRandom getRandom()
+	{
+		return random;
+	}
+
 	public void paint()
 	{
-		window.paint();
+		if (window != null)
+			window.paint();
 	}
 	@Override
 	public ProjectProperties getProperties()
 	{
-		return window.getProperties();
+		return window == null ? null : window.getProperties();
 	}
-	class Worker extends Thread
-	{
-		public void run()
-		{
-			started = true;// Флаг работы потока, если установить в false поток
-							// заканчивает работу
-			while (started)
-			{
 
-				boolean rec = recorder.isRecording(); // запоминаем флаг
-														// "записывать" на
-														// полную итерацию кадра
-				if (rec)// вызываем обработчика "старт кадра"
-					recorder.startFrame();
-				// обновляем матрицу
-				for (int y = 0; y < height; y++)
+	// ============================== одно поколение ==============================
+
+	/** Обсчитывает одно поколение. Вызывается только потоком мира (или в {@link #runHeadless(int)}). */
+	private void doGeneration()
+	{
+		boolean rec = recorder.isRecording(); // запоминаем флаг
+												// "записывать" на
+												// полную итерацию кадра
+		if (rec)// вызываем обработчика "старт кадра"
+			recorder.startFrame();
+		// обновляем матрицу
+		for (int y = 0; y < height; y++)
+		{
+			for (int x = 0; x < width; x++)
+			{
+				Bot bot = matrix[x][y];
+				// бот, уже сходивший в этом поколении (переместился сюда вниз/вправо), пропускаем
+				if (bot != null && bot.lastStepGeneration != generation)
 				{
-					for (int x = 0; x < width; x++)
+					bot.lastStepGeneration = generation;
+					bot.step(); // выполняем шаг бота
+					if (rec && matrix[x][y] != null)
 					{
-						Bot bot = matrix[x][y];
-						// бот, уже сходивший в этом поколении (переместился сюда вниз/вправо), пропускаем
-						if (bot != null && bot.lastStepGeneration != generation)
-						{
-							bot.lastStepGeneration = generation;
-							bot.step(); // выполняем шаг бота
-							if (rec && matrix[x][y] != null)
-							{
-								// вызываем обработчика записи бота
-								recorder.writeBot(matrix[x][y], x, y);
-							}
-						}
+						// вызываем обработчика записи бота
+						recorder.writeBot(matrix[x][y], x, y);
 					}
 				}
-				if (rec)// вызываем обработчика "конец кадра"
-					recorder.stopFrame();
-				generation = generation + 1;
-				if (generation % 10 == 0)
-				{ // отрисовка на экран через каждые ... шагов
-					paint(); // отображаем текущее состояние симуляции на экран
-				}
-				// sleep(); // пауза между ходами, если надо уменьшить скорость
 			}
-			paint();// если запаузили рисуем актуальную картинку
-			started = false;// Закончили работу
+		}
+		if (rec)// вызываем обработчика "конец кадра"
+			recorder.stopFrame();
+		generation = generation + 1;
+	}
+
+	/**
+	 * Синхронно обсчитывает n поколений в вызывающем потоке, без отрисовки.
+	 * Только для мира без запущенного потока (тесты, бенчмарки).
+	 */
+	public void runHeadless(int n)
+	{
+		synchronized (lock)
+		{
+			if (worker != null)
+				throw new IllegalStateException("Поток мира уже запущен");
+		}
+		applyEdits();
+		for (int i = 0; i < n; i++)
+			doGeneration();
+	}
+
+	// ============================== поток мира ==============================
+
+	/** Выполняет накопленные правки; возвращает true, если мир мог измениться. */
+	private boolean applyEdits()
+	{
+		boolean modified = false;
+		Edit edit;
+		while ((edit = edits.poll()) != null)
+		{
+			try
+			{
+				edit.action().accept(this);
+			} catch (RuntimeException e)
+			{
+				e.printStackTrace(); // ошибка в правке не должна останавливать мир
+			}
+			modified |= edit.modifies();
+		}
+		return modified;
+	}
+
+	private void runWorker()
+	{
+		boolean dirty = false; // мир изменился после последней отрисовки
+		long gpsT0 = System.nanoTime();
+		int gpsGen0 = generation;
+		boolean gpsReset = true;
+		while (true)
+		{
+			boolean runGeneration = false;
+			boolean paintNow;
+			boolean stepping = false;
+			synchronized (lock)
+			{
+				try
+				{
+					while (true)
+					{
+						if (terminated)
+							return;
+						boolean hasWork = !edits.isEmpty() || paintRequested;
+						if (paused)
+						{
+							if (pendingSteps > 0)
+							{
+								pendingSteps--;
+								runGeneration = true;
+								stepping = true;
+								break;
+							}
+							if (hasWork || dirty)
+								break;
+							// на паузе спим, пока не разбудят
+							actualGps = 0;
+							gpsReset = true;
+							lock.wait();
+							continue;
+						}
+						double gps = targetGps;
+						if (!(gps > 0) || Double.isInfinite(gps))
+						{ // без ограничения скорости
+							rebasePacing = true;
+							runGeneration = true;
+							break;
+						}
+						long now = System.nanoTime();
+						if (rebasePacing)
+						{
+							rebasePacing = false;
+							paceT0 = now;
+							paceN = 0;
+						}
+						long deadline = paceT0 + (long) (paceN * 1e9 / gps);
+						long left = deadline - now;
+						if (left < -1_000_000_000L)
+						{ // сильно отстали (мир не успевает) - не догоняем рывком, начинаем отсчет заново
+							paceT0 = now;
+							paceN = 0;
+							left = 0;
+						}
+						if (left <= 0)
+						{
+							paceN++;
+							runGeneration = true;
+							break;
+						}
+						if (hasWork)
+							break; // правки выполняем, не дожидаясь следующего поколения
+						lock.wait(left / 1_000_000L, (int) (left % 1_000_000L));
+					}
+				} catch (InterruptedException e)
+				{
+					terminated = true;
+					return;
+				}
+				paintNow = paintRequested;
+				paintRequested = false;
+			}
+
+			dirty |= applyEdits();
+
+			if (runGeneration)
+			{
+				try
+				{
+					doGeneration();
+				} catch (RuntimeException e)
+				{
+					e.printStackTrace();
+					pause(); // мир в непонятном состоянии - останавливаемся, но поток не теряем
+				}
+				dirty = true;
+				if (!stepping)
+				{ // фактическая скорость
+					long now = System.nanoTime();
+					if (gpsReset)
+					{
+						gpsReset = false;
+						gpsT0 = now;
+						gpsGen0 = generation;
+					} else if (now - gpsT0 >= 500_000_000L)
+					{
+						actualGps = (generation - gpsGen0) * 1e9 / (now - gpsT0);
+						gpsT0 = now;
+						gpsGen0 = generation;
+					}
+				}
+				if (generation % 10 == 0)
+					paintNow = true; // отрисовка на экран через каждые ... шагов
+			} else if (dirty)
+			{
+				paintNow = true; // на паузе рисуем актуальную картинку
+			}
+			if (paintNow)
+			{
+				paint();
+				dirty = false;
+			}
 		}
 	}
+
+	private void ensureWorker()
+	{
+		synchronized (lock)
+		{
+			if (worker == null && !terminated)
+			{
+				worker = new Thread(this::runWorker, "World worker");
+				worker.setDaemon(true);
+				worker.start();
+			}
+		}
+	}
+
+	// ============================== API управления ==============================
+
+	/** Запускает обсчет (создает поток при первом вызове). */
+	public void start()
+	{
+		resume();
+	}
+
+	public void pause()
+	{
+		synchronized (lock)
+		{
+			paused = true;
+			pendingSteps = 0;
+			lock.notifyAll();
+		}
+	}
+
+	public void resume()
+	{
+		ensureWorker();
+		synchronized (lock)
+		{
+			if (paused)
+			{
+				paused = false;
+				rebasePacing = true;
+				lock.notifyAll();
+			}
+		}
+	}
+
+	public void togglePause()
+	{
+		synchronized (lock)
+		{
+			if (paused)
+				resume();
+			else
+				pause();
+		}
+	}
+
+	/** Сделать n поколений. Работает только на паузе, на ходу игнорируется. */
+	public void step(int n)
+	{
+		if (n <= 0)
+			return;
+		ensureWorker();
+		synchronized (lock)
+		{
+			if (paused)
+			{
+				pendingSteps += n;
+				lock.notifyAll();
+			}
+		}
+	}
+
+	/** true, если обсчет на паузе (или еще не запускался). */
+	public boolean isPaused()
+	{
+		synchronized (lock)
+		{
+			return paused;
+		}
+	}
+
+	/** Целевая скорость, поколений в секунду; 0 или Double.POSITIVE_INFINITY - без ограничения. */
+	public void setTargetGenerationsPerSecond(double gps)
+	{
+		if (Double.isNaN(gps) || gps < 0)
+			throw new IllegalArgumentException("gps = " + gps);
+		synchronized (lock)
+		{
+			targetGps = gps;
+			rebasePacing = true;
+			lock.notifyAll();
+		}
+	}
+
+	public double getTargetGenerationsPerSecond()
+	{
+		synchronized (lock)
+		{
+			return targetGps;
+		}
+	}
+
+	/** Фактическая скорость, поколений в секунду (0 на паузе). */
+	public double getActualGenerationsPerSecond()
+	{
+		return actualGps;
+	}
+
+	/**
+	 * Ставит правку мира в очередь. Поток мира выполнит ее между поколениями,
+	 * а на паузе - сразу (поток будет разбужен). После правки мир перерисовывается.
+	 * Это единственный безопасный способ менять мир из UI.
+	 */
+	public void enqueue(Consumer<World> edit)
+	{
+		submit(new Edit(edit, true));
+	}
+
+	/**
+	 * Как {@link #enqueue(Consumer)}, но для операций, которые только читают мир
+	 * (снимок, сбор данных для подсказки): перерисовки не будет.
+	 */
+	public void enqueueRead(Consumer<World> reader)
+	{
+		submit(new Edit(reader, false));
+	}
+
+	private void submit(Edit edit)
+	{
+		ensureWorker();
+		edits.add(edit);
+		synchronized (lock)
+		{
+			lock.notifyAll();
+		}
+	}
+
+	/** Попросить поток мира перерисовать мир (например, после смены отрисовщика). */
+	public void requestPaint()
+	{
+		ensureWorker();
+		synchronized (lock)
+		{
+			paintRequested = true;
+			lock.notifyAll();
+		}
+	}
+
+	/** Завершает поток мира насовсем. */
+	public void shutdown()
+	{
+		synchronized (lock)
+		{
+			terminated = true;
+			lock.notifyAll();
+		}
+	}
+
+	// ============================================================================
 
 	public void generateAdam()
 	{
@@ -168,25 +538,6 @@ public class World implements IWorld
 			}
 		}
 	}
-	public boolean started()
-	{
-		return this.thread != null;
-	}
-
-	public void start()
-	{
-		if (!this.started())
-		{
-			this.thread = new Worker();
-			this.thread.start();
-		}
-	}
-
-	public void stop()
-	{
-		started = false;
-		this.thread = null;
-	}
 
 	public boolean isRecording()
 	{
@@ -201,6 +552,12 @@ public class World implements IWorld
 	public boolean stopRecording()
 	{
 		return this.recorder.stopRecording();
+	}
+
+	/** Ждет, пока запись допишется на диск. */
+	public boolean awaitRecordingSaved(long timeoutMillis)
+	{
+		return this.recorder.awaitSaved(timeoutMillis);
 	}
 
 	public Bot getBot(int botX, int botY)
@@ -224,12 +581,8 @@ public class World implements IWorld
 	{
 		return this.recorder.haveRecord();
 	}
-	/*
-	public void deleteRecord()
-	{
-		this.recorder.deleteRecord();
-	}*/
 
+	/** Сохраняет снимок мира. Вызывать в потоке мира: {@code world.enqueueRead(World::makeSnapShot)}. */
 	public void makeSnapShot()
 	{
 		this.recorder.makeSnapShot();
@@ -241,6 +594,16 @@ public class World implements IWorld
 	}
 	public void openFile(File file)
 	{
+		closePlayback();
 		playback = new PlaybackManager(this, file);
+	}
+	/** Останавливает проигрывание записи, если оно идет. */
+	public void closePlayback()
+	{
+		if (playback != null)
+		{
+			playback.stop();
+			playback = null;
+		}
 	}
 }

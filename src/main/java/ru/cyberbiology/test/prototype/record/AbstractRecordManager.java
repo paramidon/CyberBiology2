@@ -38,8 +38,8 @@ public abstract class AbstractRecordManager implements IRecordManager
 	
 	protected List<IFrame> frames;
 	IFrame frame;
-	protected Worker thread;
-	protected boolean started;// флаг о том, что запись заканчивается
+	protected volatile Worker thread;
+	protected volatile boolean started;// флаг о том, что запись идет; сброс - запись заканчивается
 	int frameCounter;
 	protected int frameSavedCounter;
 	int frameSkipSize;
@@ -63,11 +63,40 @@ public abstract class AbstractRecordManager implements IRecordManager
 	}
 	public synchronized void startRecording()
 	{
+		if (this.started)
+			return;
+		// предыдущая запись могла еще дописываться (общий временный файл)
+		awaitSaved(0);
 		this.width	= this.world.getWidth();
 		this.height	= this.world.getHeight();
-		
+		// счетчики и размеры кадров - свои у каждой записи
+		this.frameCounter = frameSkipSize;
+		this.frameSavedCounter = 0;
+		this.fameSizes	= new ArrayList<Integer>();
+		this.frames.clear();
+
+		this.started	= true;// выставляем до запуска потока, иначе быстрый stopRecording() мог потеряться
 		this.thread	= new Worker();
 		this.thread.start();
+	}
+	/**
+	 * Ждет, пока поток записи допишет файл.
+	 * @param timeoutMillis 0 - ждать без ограничения
+	 * @return true, если запись завершена
+	 */
+	public boolean awaitSaved(long timeoutMillis)
+	{
+		Worker t = this.thread;
+		if (t == null)
+			return true;
+		try
+		{
+			t.join(timeoutMillis);
+		} catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+		}
+		return !t.isAlive();
 	}
 	
 	@Override
@@ -95,7 +124,7 @@ public abstract class AbstractRecordManager implements IRecordManager
 			file = null;
 		}
 	}*/
-	public synchronized boolean stopRecording()
+	public boolean stopRecording()
 	{
 		if(this.started)
 		{
@@ -151,13 +180,13 @@ public abstract class AbstractRecordManager implements IRecordManager
 	}
 	public synchronized void writeBot(IBot bot, int x, int y)
 	{
-		if(bot!=null & this.frame!=null)
+		if(bot!=null && this.frame!=null)
 			this.frame.addBot(bot, x, y);
 	}
 
 	public boolean isRecording()
 	{
-		return this.thread!=null;
+		return this.started;
 	}
 	protected abstract void save();
 	protected static SimpleDateFormat formatter = new SimpleDateFormat("dd.MM.yyyy HH.mm.ss");
@@ -171,7 +200,13 @@ public abstract class AbstractRecordManager implements IRecordManager
 		@Override
 		public void run()
 		{
-			save();
+			try
+			{
+				save();
+			} finally
+			{
+				started	= false;
+			}
 		}
 	}
 	public int getHeight()

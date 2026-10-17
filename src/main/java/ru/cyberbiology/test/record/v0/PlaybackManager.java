@@ -48,6 +48,7 @@ public class PlaybackManager
 				this.width		= in.readInt();
 				this.height		= in.readInt();
 				world.setSize(width,height);
+				started = true;
 				thread = new Worker();
 				thread.run();// Запускаем как метод, без потока
 			}else
@@ -70,6 +71,7 @@ public class PlaybackManager
 				//переключаемся на кадры 
 				zipEntry	= filein.getNextEntry();
 				
+				started = true;
 				thread = new Worker();
 				thread.start();// Запускаем как поток
 			}
@@ -85,19 +87,27 @@ public class PlaybackManager
 		}
 	}
 	
-	boolean started;
+	volatile boolean started;
+	/** Останавливает проигрывание */
+	public void stop()
+	{
+		started = false;
+		Worker t = thread;
+		if (t != null && t != Thread.currentThread())
+			t.interrupt();
+	}
 	class Worker extends Thread
 	{
 		public Worker()
 		{
 			this.setPriority(MAX_PRIORITY);
+			this.setDaemon(true);
 		}
 		@Override
 		public void run()
 		{
 			try
 			{
-				started = true;
 				while(started)
 				{
 					int frameLength	= in.readInt();
@@ -137,9 +147,6 @@ public class PlaybackManager
 					world.paint();
 					sleep(20);
 				}
-				in.close();
-				thread	= null;
-				
 			} catch (FileNotFoundException e)
 			{
 				// TODO Auto-generated catch block
@@ -150,8 +157,17 @@ public class PlaybackManager
 				e.printStackTrace();
 			} catch (InterruptedException e)
 			{
-				// TODO Auto-generated catch block
-				e.printStackTrace();
+				// проигрывание остановлено (stop)
+			} finally
+			{
+				try
+				{
+					in.close();
+				} catch (IOException e)
+				{
+					e.printStackTrace();
+				}
+				thread	= null;
 			}
 		}
 	}

@@ -46,7 +46,6 @@ public class RecordManager extends AbstractRecordManager
 	{
 		try
 		{
-			started	= true;
 			String dirName	= getWorld().getProperties().getFileDirectory();
 			new File(dirName).mkdirs();
 			

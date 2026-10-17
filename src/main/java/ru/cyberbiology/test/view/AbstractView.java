@@ -53,7 +53,7 @@ public abstract class AbstractView implements IView
 	}
 
 	@Override
-	public Image paint(World world, JPanel canvas)
+	public synchronized Image paint(World world, JPanel canvas)// окно может рисовать из разных потоков (поток мира/плеера и EDT)
 	{
 		int w = Math.max(canvas.getWidth(), 1);
 		int h = Math.max(canvas.getHeight(), 1);

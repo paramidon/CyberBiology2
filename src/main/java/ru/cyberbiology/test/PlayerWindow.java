@@ -14,6 +14,8 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.FilenameFilter;
 
@@ -26,6 +28,7 @@ import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 // Тест
 // Основной класс программы.
@@ -47,7 +50,7 @@ public class PlayerWindow extends JFrame implements IWindow
 	public static final int BOTW	= 4;
 	public static final int BOTH	= 4;
 	
-    public static World world;
+    public World world;
 
     //public JLabel generationLabel = new JLabel(" Generation: 0 ");
     public JLabel populationLabel = new JLabel(" Population: 0 ");
@@ -62,7 +65,7 @@ public class PlayerWindow extends JFrame implements IWindow
     /** буфер для отрисовки ботов */
     public volatile Image buffer	= null;
     /** актуальный отрисовщик*/
-    IView	view;
+    volatile IView	view;
     /** Перечень возможных отрисовщиков*/
     IView[]  views = new IView[]
 		{
@@ -94,6 +97,15 @@ public class PlayerWindow extends JFrame implements IWindow
         
         
         setDefaultCloseOperation (WindowConstants.DISPOSE_ON_CLOSE);
+        addWindowListener(new WindowAdapter()
+        {
+        	@Override
+        	public void windowClosed(WindowEvent e)
+        	{
+        		if(world!=null)
+        			world.closePlayback();// иначе поток проигрывания продолжает работать
+        	}
+        });
 
         Container container = getContentPane();
 
@@ -157,7 +169,8 @@ public class PlayerWindow extends JFrame implements IWindow
                 }
             }           
         });*/
-        File dir = new File(MainWindow.window.getFileDirectory());
+        String dirName = MainWindow.window.getFileDirectory();
+        File dir = new File(dirName==null||dirName.isEmpty() ? "." : dirName);
         File[] files	= dir.listFiles(new FilenameFilter()
 		{
 			@Override
@@ -166,6 +179,8 @@ public class PlayerWindow extends JFrame implements IWindow
 				return name.endsWith("cb.zip");
 			}
 		});
+        if(files==null)// директории нет
+        	files = new File[0];
         for(int i=0;i<files.length;i++)
         {
         	FileMenuItem item	= new FileMenuItem(files[i]);
@@ -187,7 +202,7 @@ public class PlayerWindow extends JFrame implements IWindow
         
         this.setJMenuBar(menuBar);
         
-        view = new ViewBasic();
+        view = views[0];
         this.pack();
         this.setVisible(true);
         setExtendedState(MAXIMIZED_BOTH);
@@ -212,22 +227,27 @@ public class PlayerWindow extends JFrame implements IWindow
     }
 	public void openFile(File f)
 	{
+		if(this.world!=null)
+			this.world.closePlayback();// останавливаем предыдущее проигрывание
 		this.world	= new World(this);
 		this.world.openFile(f);
 	}
     class CustomListener implements MouseListener {
     	 
         public void mouseClicked(MouseEvent e) {
-        	if(world.started()) return;//Если идет обсчет не суетимся, выводить ничего не надо.
+        	if(world==null || world.matrix==null) return;// файл еще не открыт
         	
         	Point p	= e.getPoint();
         	int x	= (int) p.getX();
         	int y	= (int) p.getY();
-        	int botX=(x-2)/BOTW;
-        	int botY=(y-2)/BOTH;	
+        	// клетка (botX, botY) рисуется с пикселя (botX*BOTW, botY*BOTH), см. AbstractView
+        	int botX=x/BOTW;
+        	int botY=y/BOTH;
+        	if(botX>=world.width || botY>=world.height) return;// клик вне мира
         	Bot bot	= world.getBot(botX,botY);
         	if(bot!=null)
         	{
+        		if(buffer!=null)
         		{
         			Graphics g	= buffer.getGraphics();
 	        		g.setColor(Color.MAGENTA);
@@ -312,24 +332,28 @@ public class PlayerWindow extends JFrame implements IWindow
 	public void setView(IView view)
 	{
 		this.view	= view;
-		this.paint();
+		if(world!=null && world.matrix!=null)
+			this.paint();
 	}
+    /**
+     * Отрисовка кадра. Вызывается потоком проигрывания (или EDT):
+     * рисуем в буфер здесь же, а метки и repaint() - в EDT.
+     */
     public void paint() {
-    	buffer = this.view.paint(this.world,this.paintPanel);
-        //generationLabel.setText(" Generation: " + String.valueOf(world.generation));
-        populationLabel.setText(" Population: " + String.valueOf(world.population));
-        organicLabel.setText(" Organic: " + String.valueOf(world.organic));
-        //recorderBufferLabel.setText(" Buffer: " + String.valueOf(world.recorder.getBufferSize()));
-        
+    	Image img = this.view.paint(this.world,this.paintPanel);
+    	String population = " Population: " + world.population;
+    	String organic = " Organic: " + world.organic;
         Runtime runtime = Runtime.getRuntime();
         long memory = runtime.totalMemory() - runtime.freeMemory();
-        memoryLabel.setText(" Memory MB: " + String.valueOf(memory/(1024L * 1024L)));
-        
-        //frameSavedCounterLabel.setText(" Saved frames: " + String.valueOf(world.world.recorder.getFrameSavedCounter()));
-        //frameSkipSizeLabel.setText(" Skip frames: " + String.valueOf(world.world.recorder.getFrameSkipSize()));
-        
-
-        paintPanel.repaint();
+        String memoryText = " Memory MB: " + (memory/(1024L * 1024L));
+        SwingUtilities.invokeLater(() ->
+        {
+        	buffer = img;
+	        populationLabel.setText(population);
+	        organicLabel.setText(organic);
+	        memoryLabel.setText(memoryText);
+	        paintPanel.repaint();
+        });
     }
     @Override
     public ProjectProperties getProperties()

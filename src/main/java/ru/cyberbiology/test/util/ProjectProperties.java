@@ -25,13 +25,13 @@ public class ProjectProperties extends Properties
 	}
     public String getFileDirectory()
 	{
-    	return this.getProperty("FileDirectory");
+    	return this.getProperty("FileDirectory", "");// пусто - текущая директория
 	}
 	public void load()
 	{
-		try
+		try (FileInputStream in = new FileInputStream(this.fileName))// поток закрываем, иначе файл остается заблокированным
 		{
-			this.loadFromXML(new FileInputStream(this.fileName));
+			this.loadFromXML(in);
 		}catch (Exception e)
 		{
 			// TODO Auto-generated catch block
@@ -40,9 +40,9 @@ public class ProjectProperties extends Properties
 	};
 	public void save()
 	{
-    	try
+    	try (FileOutputStream out = new FileOutputStream(this.fileName))
 		{
-			this.storeToXML(new FileOutputStream(this.fileName), null);
+			this.storeToXML(out, null);
 		}catch (Exception e)
 		{
 			// TODO Auto-generated catch block

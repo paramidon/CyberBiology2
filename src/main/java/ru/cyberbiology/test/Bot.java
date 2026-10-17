@@ -3,6 +3,7 @@ package ru.cyberbiology.test;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
+import java.util.SplittableRandom;
 
 import ru.cyberbiology.test.gene.GeneCareAbsolutelyDirection;
 import ru.cyberbiology.test.gene.GeneCareRelativeDirection;
@@ -765,8 +766,8 @@ public class Bot implements IBot
             if (world.matrix[xt][yt].alive == LV_ALIVE) { // если там живой бот
                 bot.health = bot.health - 10; // то атакуюий бот теряет на атаку 10 энергии
                 if (bot.health > 0) {                    // если он при этом не умер
-                	byte ma = (byte) (Math.random() * MIND_SIZE);  // 0..63 // то у жертвы случайным образом меняется один ген
-                	byte mc = (byte) (Math.random() * MIND_SIZE);  // 0..63
+                	byte ma = (byte) world.getRandom().nextInt(MIND_SIZE);  // 0..63 // то у жертвы случайным образом меняется один ген
+                	byte mc = (byte) world.getRandom().nextInt(MIND_SIZE);  // 0..63
                     world.matrix[xt][yt].mind[ma] = mc;
                 }
             }
@@ -891,9 +892,10 @@ public class Bot implements IBot
 
         System.arraycopy(bot.mind, 0, newbot.mind, 0, MIND_SIZE);
 
-        if (Math.random() < 0.25) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
-            byte ma = (byte) (Math.random() * MIND_SIZE);  // 0..63
-            byte mc = (byte) (Math.random() * MIND_SIZE);  // 0..63
+        SplittableRandom random = world.getRandom();
+        if (random.nextDouble() < 0.25) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
+            byte ma = (byte) random.nextInt(MIND_SIZE);  // 0..63
+            byte mc = (byte) random.nextInt(MIND_SIZE);  // 0..63
             newbot.mind[ma] = mc;
         }
 
@@ -913,7 +915,7 @@ public class Bot implements IBot
         newbot.c_green = bot.c_green;   // цвет такой же, как у предка
         newbot.c_blue = bot.c_blue;   // цвет такой же, как у предка
 
-        newbot.direction = (int) (Math.random() * 8);   // направление, куда повернут новорожденный, генерируется случайно
+        newbot.direction = random.nextInt(8);   // направление, куда повернут новорожденный, генерируется случайно
 
         world.matrix[xt][yt] = newbot;    // отмечаем нового бота в массиве matrix
     }
@@ -943,9 +945,10 @@ public class Bot implements IBot
 
         System.arraycopy(bot.mind, 0, newbot.mind, 0, MIND_SIZE);    // копируем геном в нового бота
 
-        if (Math.random() < 0.25) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
-            byte ma = (byte) (Math.random() * MIND_SIZE);  // 0..63
-            byte mc = (byte) (Math.random() * MIND_SIZE);  // 0..63
+        SplittableRandom random = world.getRandom();
+        if (random.nextDouble() < 0.25) {     // в одном случае из четырех случайным образом меняем один случайный байт в геноме
+            byte ma = (byte) random.nextInt(MIND_SIZE);  // 0..63
+            byte mc = (byte) random.nextInt(MIND_SIZE);  // 0..63
             newbot.mind[ma] = mc;
         }
 
@@ -965,7 +968,7 @@ public class Bot implements IBot
         newbot.c_green = bot.c_green;   // цвет такой же, как у предка
         newbot.c_blue = bot.c_blue;   // цвет такой же, как у предка
 
-        newbot.direction = (int) (Math.random() * 8);   // направление, куда повернут новорожденный, генерируется случайно
+        newbot.direction = random.nextInt(8);   // направление, куда повернут новорожденный, генерируется случайно
 
         world.matrix[xt][yt] = newbot;    // отмечаем нового бота в массиве matrix
 

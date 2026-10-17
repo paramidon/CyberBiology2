@@ -6,7 +6,7 @@ import ru.cyberbiology.test.prototype.gene.ABotGeneController;
 /**
 //...................   выравнится по горизонтали  ...............................
             if (command == 36) {
-                if (Math.random() < 0.5) {              // кидаем монетку
+                if (random.nextBoolean()) {              // кидаем монетку
                     direction = 3;                 // если ноль, то поворачиваем в одну сторону
                 } else {
                     direction = 7;                 // если один, то поворачиваем в другую сторону
@@ -23,7 +23,7 @@ public class GeneFlattenedHorizontally extends ABotGeneController
 	@Override
 	public boolean onGene(IBot bot)
 	{
-        if (Math.random() < 0.5) {              // кидаем монетку
+        if (bot.getWorld().getRandom().nextBoolean()) {              // кидаем монетку
         	bot.setDirection(3);                 // если ноль, то поворачиваем в одну сторону
         } else {
         	bot.setDirection(7);                 // если один, то поворачиваем в другую сторону
