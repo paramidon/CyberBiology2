@@ -17,6 +17,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 
 import ru.cyberbiology.test.World;
+import ru.cyberbiology.test.WorldParams;
 
 /**
  * Наложение на карту, рисуется поверх готового буфера в paint панели (не в симуляции):
@@ -36,6 +37,8 @@ public class MapOverlay extends MouseAdapter
 	private final JLabel hoverLabel;
 
 	private boolean zonesVisible;
+	/** Параметры мира для зон: снимаются в кадре потоком мира и передаются сюда через {@link #setParams} */
+	private WorldParams params = WorldParams.defaults();
 	private int hoverX = -1;
 	private int hoverY = -1;
 
@@ -62,6 +65,25 @@ public class MapOverlay extends MouseAdapter
 	{
 		zonesVisible = visible;
 		panel.repaint();
+	}
+
+	/**
+	 * Параметры мира, по которым считаются зоны (объект мира не меняется на месте, см. {@code World.setParams}).
+	 * Вызывать в EDT; при смене параметров обновляются линии и подсказка под курсором.
+	 */
+	public void setParams(WorldParams p)
+	{
+		if (p == null || p == params)
+			return;
+		params = p;
+		if (hoverX >= 0)
+		{
+			int x = hoverX, y = hoverY;
+			hoverX = -1; // заставить updateHover перестроить текст
+			updateHover(x, y);
+		}
+		if (zonesVisible)
+			panel.repaint();
 	}
 
 	// ---------------------- мышь ----------------------
@@ -104,9 +126,9 @@ public class MapOverlay extends MouseAdapter
 		} else
 		{
 			int h = world.height;
-			int sun = Math.max(Zones.sunEnergy(cy, h, 0), 0);
+			int sun = Math.max(Zones.sunEnergy(cy, h, 0, params), 0);
 			hoverLabel.setText(String.format(" Клетка: %d, %d  солнце %d  минералы +%d/ход",
-				cx, cy, sun, Zones.mineralGain(cy, h)));
+				cx, cy, sun, Zones.mineralGain(cy, h, params)));
 		}
 	}
 
@@ -152,20 +174,23 @@ public class MapOverlay extends MouseAdapter
 		Color sun = new Color(Zones.SUN_RGB);
 		for (int tier = 0; tier < Zones.SUN_TIERS; tier++)
 		{
-			int row = Zones.sunZeroRow(h, tier);
+			int row = Zones.sunZeroRow(h, tier, params);
 			if (row >= h) continue; // света хватает до самого дна
+			if (tier > 0 && row == Zones.sunZeroRow(h, tier - 1, params)) continue; // совпала с предыдущей линией
 			String text = tier == 0 ? "Свет кончается (минералов < 100)"
 				: tier == 1 ? "Свет кончается (минералов ≥ 100)" : "Свет кончается (минералов ≥ 400)";
 			hLine(g, row * BOTH, right, sun, tier > 0);
 			label(g, fm, text, 4, row * BOTH - 3, sun, false, right);
 		}
+		if (params.mineralGain <= 0)
+			return; // минералы не копятся - линий нет
 		Color mineral = new Color(Zones.MINERAL_RGB);
-		for (int level = 1; level <= 3; level++)
+		for (int level = 1; level <= Zones.MINERAL_LEVELS; level++)
 		{
-			int row = Zones.mineralRow(h, level);
+			int row = Zones.mineralRow(h, level, params);
 			if (row >= h) continue;
 			hLine(g, row * BOTH, right, mineral, level > 1);
-			label(g, fm, "Минералы +" + level + "/ход", 0, row * BOTH - 3, mineral, true, right);
+			label(g, fm, "Минералы +" + level * params.mineralGain + "/ход", 0, row * BOTH - 3, mineral, true, right);
 		}
 	}
 
