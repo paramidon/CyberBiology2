@@ -138,7 +138,7 @@ class ToolsTest
 		assertNull(world.matrix[4][2]);
 		Bot o = world.matrix[4][9];
 		assertNotNull(o);
-		assertEquals(Bot.LV_ORGANIC_SINK, o.alive);
+		assertEquals(Bot.LV_ORGANIC_HOLD, o.alive); // упёрлась в дно: с T8 лежит
 	}
 
 	// ---------------------------- бот ----------------------------

@@ -68,6 +68,7 @@ public final class WorldEdits
 		organic.alive = Bot.LV_ORGANIC_SINK;
 		organic.health = 0;
 		world.setBot(organic);
+		world.organicBorn(organic);
 		return true;
 	}
 

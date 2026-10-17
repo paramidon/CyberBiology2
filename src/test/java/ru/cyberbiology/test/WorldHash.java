@@ -26,7 +26,8 @@ final class WorldHash
 					continue;
 				h = mix(h, x);
 				h = mix(h, y);
-				h = mix(h, b.alive);
+				// лежащая органика (T8) хешируется как тонущая: это лишь признак "можно не обсчитывать", на ход мира он не влияет
+				h = mix(h, b.alive == Bot.LV_ORGANIC_HOLD ? Bot.LV_ORGANIC_SINK : b.alive);
 				h = mix(h, b.health);
 				h = mix(h, b.mineral);
 				h = mix(h, b.adr);
