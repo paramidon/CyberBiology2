@@ -43,7 +43,7 @@ public abstract class AbstractView implements IView
 	}
 
 	/** Та же формула по отдельным числам: ее же использует легенда для образцов. */
-	protected static int botColor(int cRed, int cGreen, int cBlue, int health, int mineral)
+	public static int botColor(int cRed, int cGreen, int cBlue, int health, int mineral)
 	{
 		int green = cGreen - ((cGreen * health) / 2000);
 		int blue = (int) (cBlue * 0.8 - ((cBlue * mineral) / 2000));

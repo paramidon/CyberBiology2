@@ -2,19 +2,15 @@ package ru.cyberbiology.test;
 
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Image;
-import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
@@ -36,23 +32,23 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import javax.swing.ToolTipManager;
 // Тест
 // Основной класс программы.
 import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import ru.cyberbiology.test.prototype.IWindow;
-import ru.cyberbiology.test.prototype.gene.IBotGeneController;
 import ru.cyberbiology.test.prototype.view.IView;
 import ru.cyberbiology.test.record.v0.SnapshotReader;
 import ru.cyberbiology.test.stats.StatsCollector;
 import ru.cyberbiology.test.stats.StatsWindow;
+import ru.cyberbiology.test.tools.ToolPalette;
 import ru.cyberbiology.test.util.ProjectProperties;
 import ru.cyberbiology.test.view.LegendPanel;
 import ru.cyberbiology.test.view.MapOverlay;
@@ -118,6 +114,7 @@ public class MainWindow extends JFrame implements IWindow
     	{
     		g.drawImage(buffer, 0, 0, null);
     		if(overlay!=null) overlay.paint(g);// T4: зоны и рамка под курсором поверх карты
+    		if(tools!=null) tools.paintOverlay(g);// T6: след кисти и рамка выбранной клетки
     	};
     };
     ProjectProperties properties;
@@ -192,8 +189,9 @@ public class MainWindow extends JFrame implements IWindow
         seedLabel.setBorder(BorderFactory.createLoweredBevelBorder());
         statusPanel.add(seedLabel);
 
-        paintPanel.addMouseListener(new CustomListener());
         installLegend(container);
+        // T6: инструменты редактирования (вторая строка панели, вкладка «Осмотр», мышь на карте)
+        tools = ToolPalette.install(container, paintPanel, sideTabs, () -> world, () -> { ensureWorld(); return world; });
 
         JMenuBar menuBar = new JMenuBar();
 
@@ -314,6 +312,10 @@ public class MainWindow extends JFrame implements IWindow
     }
     /** Панель легенды справа (T4); показывает легенду текущего вида */
     final LegendPanel legendPanel = new LegendPanel();
+    /** Правая панель с вкладками: «Легенда» (T4) и «Осмотр» (T6) */
+    final JTabbedPane sideTabs = new JTabbedPane();
+    /** Инструменты редактирования (T6) */
+    ToolPalette tools;
     /** Зоны и рамка клетки под курсором поверх карты (T4); создается в {@link #installLegend} */
     MapOverlay overlay;
     final JLabel hoverLabel = new JLabel();
@@ -329,10 +331,10 @@ public class MainWindow extends JFrame implements IWindow
 
     	JToggleButton legendButton = new JToggleButton("Легенда", true);
     	legendButton.setFocusable(false);
-    	legendButton.setToolTipText("Показать / скрыть панель легенды");
+    	legendButton.setToolTipText("Показать / скрыть правую панель (легенда, осмотр)");
     	legendButton.addActionListener(e ->
     	{
-    		legendPanel.setVisible(legendButton.isSelected());
+    		sideTabs.setVisible(legendButton.isSelected());
     		container.validate();// карта стала шире/уже: сначала раскладка, потом перерисовка в новый размер
     		if(world!=null)
     			world.requestPaint();
@@ -350,7 +352,8 @@ public class MainWindow extends JFrame implements IWindow
     	bar.add(hoverLabel);
 
     	legendPanel.setView(views[0]);
-    	container.add(legendPanel, BorderLayout.EAST);
+    	sideTabs.addTab("Легенда", legendPanel);
+    	container.add(sideTabs, BorderLayout.EAST);
     }
 
     /** Открывает окно статистики (создается при первом вызове). Вызывать в EDT. */
@@ -644,110 +647,6 @@ public class MainWindow extends JFrame implements IWindow
 	{
     	return this.properties.getFileDirectory();
 	}
-	class CustomListener implements MouseListener {
-
-        public void mouseClicked(MouseEvent e) {
-        	if(world==null || !world.isPaused()) return;//Если идет обсчет не суетимся, выводить ничего не надо.
-
-        	Point p	= e.getPoint();
-        	int x	= (int) p.getX();
-        	int y	= (int) p.getY();
-        	// клетка (botX, botY) рисуется с пикселя (botX*BOTW, botY*BOTH), см. AbstractView
-        	int botX=x/BOTW;
-        	int botY=y/BOTH;
-        	JComponent component = (JComponent)e.getSource();
-        	// данные бота читаем в потоке мира, показываем в EDT
-        	world.enqueueRead(w ->
-        	{
-        		if(botX>=w.width || botY>=w.height) return;// клик вне мира
-        		Bot bot	= w.getBot(botX,botY);
-        		if(bot==null) return;
-        		String text = describeBot(bot);
-        		SwingUtilities.invokeLater(() -> showBotTooltip(component, botX, botY, x, y, text));
-        	});
-        }
-
-        public void mouseEntered(MouseEvent e) {}
-
-        public void mouseExited(MouseEvent e) {}
-
-        public void mousePressed(MouseEvent e) {}
-
-        public void mouseReleased(MouseEvent e) {}
-   }
-	/** Описание бота для всплывающей подсказки (вызывать в потоке мира) */
-	static String describeBot(Bot bot)
-	{
-		StringBuilder buf	= new StringBuilder();
-		buf.append("<html>");
-		buf.append("<p>Многоклеточный: ");
-		switch(bot.isMulti())
-		{
-			case 0:// - нет,
-				buf.append("нет</p>");
-				break;
-			case 1:// - есть MPREV,
-				buf.append("есть MPREV</p>");
-				break;
-			case 2:// - есть MNEXT,
-				buf.append("есть MNEXT</p>");
-				break;
-			case 3:// есть MPREV и MNEXT
-				buf.append("есть MPREV и MNEXT</p>");
-				break;
-		}
-		buf.append("<p>c_blue="+bot.c_blue);
-		buf.append("<p>c_green="+bot.c_green);
-		buf.append("<p>c_red="+bot.c_red);
-		buf.append("<p>direction="+bot.direction);
-		buf.append("<p>health="+bot.health);
-		buf.append("<p>mineral="+bot.mineral);
-
-		IBotGeneController cont;
-        for (int i = 0; i < Bot.MIND_SIZE; i++)
-        {//15
-            int command = bot.mind[i];  // текущая команда
-
-            // Получаем обработчика команды
-            cont	= Bot.geneController[command];
-            if(cont!=null)// если обработчик такой команды назначен
-            {
-            	buf.append("<p>");
-            	buf.append(String.valueOf(i));
-            	buf.append("&nbsp;");
-            	buf.append(cont.getDescription(bot, i));
-            	buf.append("</p>");
-            }
-        }
-
-	    buf.append("</html>");
-	    return buf.toString();
-	}
-	/** Подсвечивает клетку и показывает подсказку (вызывать в EDT) */
-	void showBotTooltip(JComponent component, int botX, int botY, int x, int y, String text)
-	{
-		Image img = buffer;
-		if(img!=null)
-		{
-			Graphics g	= img.getGraphics();
-			g.setColor(Color.MAGENTA);
-			g.fillRect(botX * BOTW, botY * BOTH, BOTW, BOTH);
-			g.dispose();
-			paintPanel.repaint();
-		}
-		paintPanel.setToolTipText(text);
-        MouseEvent phantom = new MouseEvent(
-                component,
-                MouseEvent.MOUSE_MOVED,
-                System.currentTimeMillis()-2000,
-                0,
-                x,
-                y,
-                0,
-                false);
-
-        ToolTipManager.sharedInstance().mouseMoved(phantom);
-	}
 	@Override
 	public void setView(IView view)
 	{
@@ -763,6 +662,7 @@ public class MainWindow extends JFrame implements IWindow
     public void paint() {
     	Image img = this.view.paint(world,this.paintPanel);
     	stats.onFrame(world, world.isPaused());// статистика раз за кадр, а не за поколение
+    	tools.onFrame(world);// T6: панель осмотра
     	// значения снимаем сейчас, пока мир не меняется
     	String generation = " Generation: " + world.generation;
     	String population = " Population: " + world.population;
