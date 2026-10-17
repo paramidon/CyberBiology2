@@ -20,7 +20,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | ID | Task | Model | Depends on | Status |
 |---|---|---|---|---|
 | T1 | Simulation core: seeded RNG, long-lived worker, run/pause/step/speed API, EDT-safe UI | Opus 5.5 | — | ☑ |
-| T2 | Tests: determinism test + benchmark harness | Sonnet 5.5 | T1 | ☐ |
+| T2 | Tests: determinism test + benchmark harness | Sonnet 5.5 | T1 | ☑ |
 | T3 | Speed panel + hotkeys (`Space`, `[`, `]`), time-based rendering | Sonnet 5.5 | T1 | ☐ |
 | T4 | Legend / map of the squares (colour key + depth zones overlay) | Sonnet 5.5 | T3 | ☐ |
 | T5 | World lifecycle: reset / new world, load snapshot into the live world | Sonnet 5.5 | T1 | ☐ |
@@ -419,3 +419,5 @@ Add issues found during tasks here, with a short description and the file/line.
 - **`MainWindow.world` is `static`**, so only one live world can exist; T5 (new world) should make it an instance field.
 - **Recording/snapshot files are written to `FileDirectory + name`** with no check that the directory is writable; errors are only printed to stderr (`RecordManager.save`, `makeSnapShot`). The UI should report them.
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
+- **Headless world has no `ProjectProperties`.** `World.getProperties()` returns `null` when `window == null`, so `RecordManager.save/makeSnapShot` throw NPE in tests/benchmark. The benchmark therefore uses its own dump format (`Bench.write/load`); T5 may unify it with the snapshot reader.
+- **Bench/test commands (T2):** `gradlew test`; `gradlew bench --args="dump"` then `gradlew bench --args="run"` (details in the javadoc of `Bench`). Timing noise on a loaded machine is up to +-20%, compare the best of N runs.
