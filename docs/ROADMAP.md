@@ -21,7 +21,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 |---|---|---|---|---|
 | T1 | Simulation core: seeded RNG, long-lived worker, run/pause/step/speed API, EDT-safe UI | Opus 5.5 | — | ☑ |
 | T2 | Tests: determinism test + benchmark harness | Sonnet 5.5 | T1 | ☐ |
-| T3 | Speed panel + hotkeys (`Space`, `[`, `]`), time-based rendering | Sonnet 5.5 | T1 | ☐ |
+| T3 | Speed panel + hotkeys (`Space`, `[`, `]`), time-based rendering | Sonnet 5.5 | T1 | ☑ |
 | T4 | Legend / map of the squares (colour key + depth zones overlay) | Sonnet 5.5 | T3 | ☐ |
 | T5 | World lifecycle: reset / new world, load snapshot into the live world | Sonnet 5.5 | T1 | ☐ |
 | T6 | Editing tools: inspect panel, erase, place organic/bot, brush | Sonnet 5.5 | T3, T4 | ☐ |
@@ -409,13 +409,22 @@ Only do this if full worlds are still too slow after T8 and T13.
 - An exception inside a generation is printed and pauses the world; an exception inside an edit is printed and skipped.
 - Determinism checked: two headless runs with seed 42 at 200×120 give the same hash after 5,000 generations, and a run driven by the worker (steps + many run/pause toggles) matches a headless run with the same number of generations.
 
+## T3 notes
+
+- `World.BASE_GPS` (60) is the ×1 speed; `MainWindow.SPEEDS = {1,2,4,8,16}`. The chosen speed lives in `MainWindow.speedIndex` (works before the world exists) and is applied to the world in `ensureWorld()`/`setSpeed()`. T9 should move `BASE_GPS` into the parameters.
+- `MainWindow.refreshControls()` is the single place that syncs the toolbar, hotkeys and the «Запустить/Пауза» menu item with the world state (called from actions and from every `paint()`, so a world paused by an exception is reflected too).
+- Frames: `World.FRAME_INTERVAL_NANOS` = 30 ms, checked after each generation; plus one paint on pause and after steps. Hotkeys are bound to key codes (`VK_SPACE`, `VK_OPEN/CLOSE_BRACKET`), so they work in the Russian layout; toolbar buttons are non-focusable so Space never "presses" a button.
+- New toolbar sits in `BorderLayout.NORTH`; T4 adds its «Легенда»/«Зоны» toggles there.
+
 ## Backlog
 
 Add issues found during tasks here, with a short description and the file/line.
 
 - **Recorder back-pressure blocks the world worker.** `AbstractRecordManager.stopFrame()` sleeps in a loop while the frame buffer is full, on the world thread and inside a `synchronized` method, so pause/edits wait for the disk. Better: drop/skip frames or raise `frameSkipSize` automatically (the TODO in that class).
-- **Double buffer can tear.** `AbstractView` alternates two buffers, but the worker can render twice before the EDT shows the first one and overwrite the image being drawn. Only visible as a rare glitch; T3's ~33 ms frame pacing makes it negligible. A proper fix is a hand-off (render only after the EDT has taken the previous frame).
+- **Double buffer can tear.** `AbstractView` alternates two buffers, but the worker can render twice before the EDT shows the first one and overwrite the image being drawn. Only visible as a rare glitch; T3's time-based frame pacing (~30 ms) makes it rarer (not fixed: rapid Step clicks or edits can still render twice in a row). A proper fix is a hand-off (render only after the EDT has taken the previous frame).
 - **`PlayerWindow` tooltip reads the matrix on the EDT** while the playback thread replaces it every frame (`PlayerWindow.CustomListener`). Harmless for display, but racy.
 - **`MainWindow.world` is `static`**, so only one live world can exist; T5 (new world) should make it an instance field.
 - **Recording/snapshot files are written to `FileDirectory + name`** with no check that the directory is writable; errors are only printed to stderr (`RecordManager.save`, `makeSnapShot`). The UI should report them.
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
+- **Holding `Space` auto-repeats** and toggles pause on every repeat (key binding fires on each key-press event); could ignore repeats or bind to key release.
+- **`[`/`]` bound to `VK_OPEN/CLOSE_BRACKET`**: on layouts where the bracket needs AltGr/Shift (e.g. German) the hotkeys may not fire; the toolbar buttons still work.
