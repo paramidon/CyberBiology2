@@ -39,6 +39,16 @@ public final class WorldParams
 	/** Как быстро солнце слабеет с глубиной (см. {@link #sunBase}) */
 	public int sunSlope = 15;
 
+	/**
+	 * Сезоны: солнце колеблется, {@code sun(t) = 1 + seasonAmplitude * sin(2*pi*t/seasonPeriod)}, где t - номер поколения.
+	 * Множитель действует на солнечную часть энергии фотосинтеза ({@link #sunScale(int)}). Выключено по умолчанию.
+	 */
+	public boolean seasons = false;
+	/** Амплитуда колебаний солнца, 0..1 (см. {@link #seasons}) */
+	public double seasonAmplitude = 0.5;
+	/** Период колебаний в поколениях (см. {@link #seasons}) */
+	public int seasonPeriod = 2000;
+
 	/** Минералы начинают копиться ниже {@code height / den * num}; три зоны: +1 в каждой нижней */
 	public int mineralBand1Num = 1;
 	public int mineralBand1Den = 2;
@@ -95,6 +105,12 @@ public final class WorldParams
 			i("sunBase", "Солнце у поверхности", "по умолчанию 11", 0, 1000, p -> p.sunBase, (p, v) -> p.sunBase = (int) v),
 			i("sunSlope", "Ослабление солнца с глубиной", "по умолчанию 15", 0, 1000, p -> p.sunSlope,
 					(p, v) -> p.sunSlope = (int) v),
+			i("seasons", "Сезоны: солнце колеблется (1 - вкл., 0 - выкл.)", "по умолчанию 0 (выкл.)", 0, 1,
+					p -> p.seasons ? 1 : 0, (p, v) -> p.seasons = v >= 0.5),
+			new Spec("seasonAmplitude", "Сезоны: амплитуда колебаний", "0..1, по умолчанию 0,5", 0, 1, false,
+					p -> p.seasonAmplitude, (p, v) -> p.seasonAmplitude = v),
+			i("seasonPeriod", "Сезоны: период (поколений)", "по умолчанию 2000", 1, 1000000, p -> p.seasonPeriod,
+					(p, v) -> p.seasonPeriod = (int) v),
 			i("mineralBand1Num", "Минералы, 1-я зона: числитель", "по умолчанию 1 (глубже 1/2 высоты)", 0, 1000,
 					p -> p.mineralBand1Num, (p, v) -> p.mineralBand1Num = (int) v),
 			i("mineralBand1Den", "Минералы, 1-я зона: знаменатель", "по умолчанию 2", 1, 1000, p -> p.mineralBand1Den,
@@ -128,6 +144,19 @@ public final class WorldParams
 	public static WorldParams defaults()
 	{
 		return new WorldParams();
+	}
+
+	/**
+	 * Множитель солнца для поколения {@code generation}: {@code 1 + A*sin(2*pi*t/period)}.
+	 * При выключенных сезонах всегда 1.0, поэтому мир ведет себя точно как раньше.
+	 * Мир вызывает это один раз за поколение (см. {@code World.sunScale}), а не для каждого бота.
+	 */
+	public double sunScale(int generation)
+	{
+		if (!seasons)
+			return 1.0;
+		int period = Math.max(1, seasonPeriod);
+		return 1.0 + seasonAmplitude * Math.sin(2 * Math.PI * (generation % period) / period);
 	}
 
 	public WorldParams copy()

@@ -608,7 +608,9 @@ public class Bot implements IBot
             a = a + 4;
         }
         WorldParams p = world.params;
-        int hlt = a + 1 * (p.sunBase - (p.sunSlope * bot.y / world.height) + t); // формула вычисления энергии ============================= SEZON!!!!!!!!!!
+        int sun = p.sunBase - (p.sunSlope * bot.y / world.height);
+        if (world.sunScale != 1.0) sun = (int) Math.round(sun * world.sunScale); // сезоны (T10); без сезонов - целая арифметика как раньше
+        int hlt = a + sun + t; // формула вычисления энергии ============================= сезоны (T10): солнечная часть умножается на world.sunScale
 //        System.out.println(world.generation + ": " + bot.health + " + " + hlt);
         if (hlt > 0) {
             bot.health = bot.health + hlt;   // прибавляем полученную энергия к энергии бота
@@ -1031,7 +1033,9 @@ public class Bot implements IBot
             }
         }
         WorldParams p = world.params;
-        int hlt = (p.sunBase - 1) - (p.sunSlope * bot.y / world.height) + t; // на 1 меньше, чем в botEatSun (как и раньше: 10 против 11) // ====================================================== SEZON!!!!!!!!!!!!!!!!!!
+        int sun = (p.sunBase - 1) - (p.sunSlope * bot.y / world.height);
+        if (world.sunScale != 1.0) sun = (int) Math.round(sun * world.sunScale); // сезоны (T10), как в botEatSun
+        int hlt = sun + t; // на 1 меньше, чем в botEatSun (как и раньше: 10 против 11) // ====================================================== сезоны (T10): солнечная часть умножается на world.sunScale
         if (hlt >= 3) {
             return 1;
         } else {
