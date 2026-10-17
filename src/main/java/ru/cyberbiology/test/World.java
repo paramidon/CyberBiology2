@@ -53,6 +53,12 @@ public class World implements IWorld
 	 */
 	WorldParams params = WorldParams.defaults();
 
+	/**
+	 * Множитель солнца текущего поколения ({@link WorldParams#sunScale(int)}). Считается один раз в начале
+	 * поколения и читается ботами (Bot.botEatSun, Bot.isHealthGrow). Сезоны выключены - всегда 1.0.
+	 */
+	double sunScale = 1.0;
+
 	/** Единственный генератор случайных чисел мира. Используется только потоком мира. */
 	private SplittableRandom random;
 	private long seed;
@@ -185,6 +191,7 @@ public class World implements IWorld
 												// полную итерацию кадра
 		if (rec)// вызываем обработчика "старт кадра"
 			recorder.startFrame();
+		sunScale = params.sunScale(generation); // сезоны: один раз за поколение, а не на каждого бота
 		// обновляем матрицу
 		for (int y = 0; y < height; y++)
 		{

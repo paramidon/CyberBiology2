@@ -28,7 +28,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T7 | Rule bug fixes (genes 31/49, `botEat`, `goGreen`, clamps) behind a flag | Haiku 5.5 | T2 | ☐ |
 | T8 | Organic matter: `LV_ORGANIC_HOLD`, decay, alternate scan order | Sonnet 5.5 | T2, T7 | ☐ |
 | T9 | World parameters (config file + dialog) | Sonnet 5.5 | T1 | ☑ |
-| T10 | Seasons / day-night sun cycle | Haiku 5.5 | T9 | ☐ |
+| T10 | Seasons / day-night sun cycle | Haiku 5.5 | T9 | ☑ |
 | T11 | Statistics charts + lineage colouring view | Sonnet 5.5 | T3 | ☑ |
 | T12 | Genome editor | Sonnet 5.5 | T6 | ☐ |
 | T13 | Performance: replace gene-controller dispatch with a `switch` | Opus 5.5 | T2 | ☐ |
@@ -424,7 +424,7 @@ Only do this if full worlds are still too slow after T8 and T13.
 - `world.params` is read by `Bot` (once per step into a local `final WorldParams p`). Never mutate `world.params` in place: from the UI use `world.enqueue(w -> w.setParams(copy))` (applied between generations, `setParams` stores a clamped copy). Headless worlds (`window == null`) use `WorldParams.defaults()`; a world with a window loads `world.*` keys from `properties.xml` in its constructor (so T5's «Новый мир» gets the saved parameters automatically).
 - Dialog: `WorldParamsDialog`, File menu → «Параметры мира...». OK saves to `properties.xml` and applies to the live world; «По умолчанию» refills the fields.
 - Parameters included: step cost, division threshold/cost, mutation chance, kinship max diff, sun base/slope, three mineral depth bands (fractions as numerator/denominator, `height / den * num`, kept as integer division on purpose: `height/2` and `height/6*3` differ), mineral gain per band and cap, organic energy, prey base energy, eat cost, mineral→energy rate and per-command cap. `isHealthGrow` uses `sunBase - 1` and `sunSlope`, keeping the old 10-vs-11 oddity (T7 owns it).
-- NOT included: `BASE_GPS` (see T3 notes), `organicLifetime` (T8 not implemented yet), season parameters (T10 not implemented yet), world size (it is derived from the window size when the world is created, there is no size setting yet; T5 may add one).
+- NOT included: `BASE_GPS` (see T3 notes), `organicLifetime` (T8 not implemented yet), season parameters (added in T10), world size (it is derived from the window size when the world is created, there is no size setting yet; T5 may add one).
 - Bench (same dump, 2000 gens, best of 7, loaded machine): before 581.6 gen/s, after 589.4 gen/s; end-of-run hash `0x26dab7d5a1c1e75e` identical before and after; dump hash `0x83d6acb9fe58dd3b` identical.
 
 ## T4 notes
@@ -449,6 +449,16 @@ Only do this if full worlds are still too slow after T8 and T13.
 - Predator / photosynthesizer / mineral share = dominant colour channel (ties: green, then red).
 - `ViewLineage` colours bots by genome hash (identical genome = identical colour; a mutant gets an unrelated colour). TODO after T4 is merged: replace `ViewLineage.getLegendDescription()` with `IView.getLegend()`.
 
+## T10 notes
+
+- Parameters in `WorldParams` (dialog rows «Сезоны: ...»): `seasons` (0/1, default 0 = off), `seasonAmplitude` (0..1, default 0,5), `seasonPeriod` (generations, default 2000). The on/off switch is a 0/1 spinner in the dialog.
+- `WorldParams.sunScale(t) = 1 + A*sin(2*pi*(t mod period)/period)` is computed once per generation in `World.doGeneration` (field `World.sunScale`, 1.0 when seasons are off). `Bot.botEatSun` and `Bot.isHealthGrow` multiply only the solar part `sunBase - slope*y/h`; the mineral bonus `t` and the multicell bonus `a` are not scaled.
+- With seasons off `sunScale` is exactly 1.0 and the bot takes the old integer path (`if (world.sunScale != 1.0)`), so the determinism hash and the bench hash `0x26dab7d5a1c1e75e` are unchanged. `SeasonsTest` checks the off case with a non-default amplitude/period too.
+- Status bar: «Солнце: N%» (N = 100·sun(t)) is shown only when seasons are on (`MainWindow.sunLabel`, set in `paint()`).
+- Headless population, 200×120, seed 42, one Adam, 6000 generations, A=0,5, period 2000. Off: 1 → 359, growing smoothly. On: during the dim half of each cycle (sun 0,52–0,71) growth stalls or reverses (1200→1800: 32→32, 3000→3400: 103→100), during the bright half it speeds up (4000→4200: 121→139, 5800→6000: 251→364). A=0,8, period 1000: 1 → 1755; the same pattern with bigger swings (4400→4600→4800: 241→421→448 while the sun falls 1,47→0,53→0,24).
+- Bench (dump, 2000 gens, best of 5; the machine was loaded by other sessions, so the spread is ±20% as noted in the Bench javadoc): HEAD medians 455,6 / 385,9 / 390,1 gen/s, best 544,8 / 405,6 / 420,6; with this change medians 431,9 / 433,4 / 342,2, best 455,2 / 467,3 / 384,3. No difference that is larger than the noise.
+- `Zones` and the zone texts in the legend still describe the sun **without** seasons (the mean picture; ZonesTest is unchanged). Backlog item below.
+
 ## Backlog
 
 Add issues found during tasks here, with a short description and the file/line.
@@ -464,3 +474,5 @@ Add issues found during tasks here, with a short description and the file/line.
 - **Bench/test commands (T2):** `gradlew test`; `gradlew bench --args="dump"` then `gradlew bench --args="run"` (details in the javadoc of `Bench`). Timing noise on a loaded machine is up to +-20%, compare the best of N runs.
 - **Legend vs. world size (T4):** the world is created to fit the paint panel at the first run/step. If the user hides the legend, starts the world and shows the legend again, the right strip of the world is hidden under the legend (not resized). Fixed for good by T5 (new world sized to the panel). The zones overlay does not draw the extra +4 per multicell link of `botEatSun`, and the legend/overlay are not in `PlayerWindow`.
 - **`[`/`]` bound to `VK_OPEN/CLOSE_BRACKET`**: on layouts where the bracket needs AltGr/Shift (e.g. German) the hotkeys may not fire; the toolbar buttons still work.
+- **Zones overlay and legend ignore seasons (T10).** `view/Zones` and `LegendPanel.zoneRows()` show the sun without `WorldParams.seasons`; while seasons are on the drawn zone borders are only the average. Fix: pass the current `sunScale` to `Zones` (a per-generation value) or draw the range of zones. `view/Zones.java`, `view/LegendPanel.java`.
+- **Seasons on/off is a 0/1 spinner in «Параметры мира» (T10).** The dialog builds every row from `WorldParams.SPECS`, so a boolean is an integer spinner; a checkbox would need a `boolean` kind in `Spec`. `WorldParamsDialog.java`.

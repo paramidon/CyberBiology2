@@ -81,6 +81,8 @@ public class MainWindow extends JFrame implements IWindow
     public JLabel frameSavedCounterLabel = new JLabel("");
     public JLabel frameSkipSizeLabel = new JLabel("");
     public JLabel seedLabel = new JLabel("");
+    /** уровень солнца при сезонах (T10); виден только при включенных сезонах */
+    public JLabel sunLabel = new JLabel("");
 
     /** Множители скорости относительно {@link World#BASE_GPS}: ×1, ×2, ×4, ×8, ×16, ×32 и {@link #SPEED_MAX} (без ограничения) */
     static final int[] SPEEDS = {1, 2, 4, 8, 16, 32, 0};
@@ -191,6 +193,11 @@ public class MainWindow extends JFrame implements IWindow
         seedLabel.setPreferredSize(new Dimension(180, 18));
         seedLabel.setBorder(BorderFactory.createLoweredBevelBorder());
         statusPanel.add(seedLabel);
+
+        sunLabel.setPreferredSize(new Dimension(140, 18));
+        sunLabel.setBorder(BorderFactory.createLoweredBevelBorder());
+        sunLabel.setVisible(false);
+        statusPanel.add(sunLabel);
 
         paintPanel.addMouseListener(new CustomListener());
         installLegend(container);
@@ -769,6 +776,9 @@ public class MainWindow extends JFrame implements IWindow
     	String organic = " Organic: " + world.organic;
     	String recorderBuffer = " Buffer: " + world.recorder.getBufferSize();
     	String seedText = " Сид: " + world.getSeed();
+        // сезоны (T10): текущий уровень солнца в процентах от обычного; при выключенных сезонах метка скрыта
+        boolean seasons = world.getParams().seasons;
+        String sunText = seasons ? " Солнце: " + Math.round(world.getParams().sunScale(world.generation) * 100) + "%" : "";
         Runtime runtime = Runtime.getRuntime();
         long memory = runtime.totalMemory() - runtime.freeMemory();
         String memoryText = " Memory MB: " + (memory/(1024L * 1024L));
@@ -787,6 +797,8 @@ public class MainWindow extends JFrame implements IWindow
 	        frameSavedCounterLabel.setText(frameSaved);
 	        frameSkipSizeLabel.setText(frameSkip);
 	        seedLabel.setText(seedText);
+	        sunLabel.setVisible(seasons);
+	        sunLabel.setText(sunText);
 	        if(!recording)
 	        	recordItem.setText("Начать запись");
 	        refreshControls();
