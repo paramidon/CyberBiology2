@@ -1,5 +1,8 @@
 package ru.cyberbiology.test;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 
 import ru.cyberbiology.test.gene.GeneCareAbsolutelyDirection;
 import ru.cyberbiology.test.gene.GeneCareRelativeDirection;
@@ -89,25 +92,27 @@ public class Bot implements IBot
     
     public static final int MIND_SIZE = 64; //Объем генома
     public byte[] mind = new byte[MIND_SIZE];                // геном бота содержит 64 команды
+    /** чтение генома блоками по 8 байт (для быстрого сравнения геномов) */
+    private static final VarHandle MIND_LONG = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
     
     //===================          BOT.LIVING                 ======================
     //======= состяние бота, которое отмеченно для каждого бота в массиве bots[] ====================
     /**
      * место свободно, здесь может быть размещен новый бот
      */
-    public int LV_FREE = 0;
+    public static final int LV_FREE = 0;
     /**
      * бот погиб и представляет из себя органику в подвешенном состоянии
      */
-    public int LV_ORGANIC_HOLD = 1;  
+    public static final int LV_ORGANIC_HOLD = 1;  
     /**
      * ораника начинает тонуть, пока не встретит препятствие, после чего остается в подвешенном состоянии(LV_ORGANIC_HOLD)
      */
-    public int LV_ORGANIC_SINK = 2;
+    public static final int LV_ORGANIC_SINK = 2;
     /**
      * живой бот
      */
-    public int LV_ALIVE = 3;  //
+    public static final int LV_ALIVE = 3;  //
     
     /**
      * Поля нужны для сериализации ботов
@@ -117,6 +122,13 @@ public class Bot implements IBot
 	public int mprevY;
 	public int mnextX;
 	public int mnextY;
+
+	/**
+	 * Номер поколения, в котором бот последний раз делал ход.
+	 * Нужен, чтобы бот, переместившийся вниз/вправо по ходу обхода матрицы,
+	 * не ходил повторно в том же поколении (органика иначе проваливается на дно за один ход).
+	 */
+	public int lastStepGeneration = -1;
 
 	World world;
     public Bot(World world) {
@@ -886,6 +898,7 @@ public class Bot implements IBot
         }
 
         newbot.adr = 0;                         // указатель текущей команды в новорожденном устанавливается в 0
+        newbot.lastStepGeneration = world.generation; // новорожденный начинает ходить со следующего поколения
         newbot.x = xt;
         newbot.y = yt;
 
@@ -937,6 +950,7 @@ public class Bot implements IBot
         }
 
         newbot.adr = 0;                         // указатель текущей команды в новорожденном устанавливается в 0
+        newbot.lastStepGeneration = world.generation; // новорожденный начинает ходить со следующего поколения
         newbot.x = xt;
         newbot.y = yt;
 
@@ -1009,14 +1023,20 @@ public class Bot implements IBot
         if (bot1.alive != LV_ALIVE) {
             return 0;
         }
+        // это горячее место: сравниваем геном по 8 байт за раз
         int dif = 0;    // счетчик несовпадений в геноме
-        for (int i = 0; i < MIND_SIZE; i++) {
-            if (bot0.mind[i] != bot1.mind[i]) {
-                dif = dif + 1;
-                if (dif == 2) {
+        for (int i = 0; i < MIND_SIZE; i += 8) {
+            long d = (long) MIND_LONG.get(bot0.mind, i) ^ (long) MIND_LONG.get(bot1.mind, i);
+            if (d != 0) {
+                // в младшем бите каждого байта - признак, что байты различаются
+                d |= d >>> 4;
+                d |= d >>> 2;
+                d |= d >>> 1;
+                dif += Long.bitCount(d & 0x0101010101010101L);
+                if (dif >= 2) {
                     return 0;
                 } // если несовпадений в генеме больше 1
-            }                               // то боты не родственики
+            }     // то боты не родственики
         }
         return 1;
     }

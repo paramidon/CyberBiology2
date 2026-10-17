@@ -87,16 +87,16 @@ public class World implements IWorld
 				{
 					for (int x = 0; x < width; x++)
 					{
-						if (matrix[x][y] != null)
+						Bot bot = matrix[x][y];
+						// бот, уже сходивший в этом поколении (переместился сюда вниз/вправо), пропускаем
+						if (bot != null && bot.lastStepGeneration != generation)
 						{
-							// if (matrix[x][y].alive == 3)
+							bot.lastStepGeneration = generation;
+							bot.step(); // выполняем шаг бота
+							if (rec && matrix[x][y] != null)
 							{
-								matrix[x][y].step(); // выполняем шаг бота
-								if (rec)
-								{
-									// вызываем обработчика записи бота
-									recorder.writeBot(matrix[x][y], x, y);
-								}
+								// вызываем обработчика записи бота
+								recorder.writeBot(matrix[x][y], x, y);
 							}
 						}
 					}

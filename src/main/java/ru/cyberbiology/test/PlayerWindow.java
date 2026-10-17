@@ -60,7 +60,7 @@ public class PlayerWindow extends JFrame implements IWindow
     //public JLabel frameSkipSizeLabel = new JLabel("");
     
     /** буфер для отрисовки ботов */
-    public Image buffer	= null;
+    public volatile Image buffer	= null;
     /** актуальный отрисовщик*/
     IView	view;
     /** Перечень возможных отрисовщиков*/
