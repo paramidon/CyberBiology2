@@ -51,10 +51,13 @@ import ru.cyberbiology.test.prototype.IWindow;
 import ru.cyberbiology.test.prototype.gene.IBotGeneController;
 import ru.cyberbiology.test.prototype.view.IView;
 import ru.cyberbiology.test.record.v0.SnapshotReader;
+import ru.cyberbiology.test.stats.StatsCollector;
+import ru.cyberbiology.test.stats.StatsWindow;
 import ru.cyberbiology.test.util.ProjectProperties;
 import ru.cyberbiology.test.view.LegendPanel;
 import ru.cyberbiology.test.view.MapOverlay;
 import ru.cyberbiology.test.view.ViewBasic;
+import ru.cyberbiology.test.view.ViewLineage;
 import ru.cyberbiology.test.view.ViewMultiCell;
 
 public class MainWindow extends JFrame implements IWindow
@@ -101,8 +104,12 @@ public class MainWindow extends JFrame implements IWindow
     IView[]  views = new IView[]
 		{
 			new ViewBasic(),
-			new ViewMultiCell()
+			new ViewMultiCell(),
+			new ViewLineage()
 		};
+    /** статистика мира (кольцевой буфер) и ее окно; точки снимает поток мира в paint() */
+    final StatsCollector stats = new StatsCollector();
+    StatsWindow statsWindow;
     JMenuItem recordItem;
     JMenuItem snapShotItem;
     public JPanel paintPanel = new JPanel()
@@ -288,6 +295,11 @@ public class MainWindow extends JFrame implements IWindow
             item.addActionListener(new ViewMenuActionListener(this, views[i]));
         }
 
+        ViewMenu.addSeparator();
+        JMenuItem statsItem = new JMenuItem("Статистика…");
+        ViewMenu.add(statsItem);
+        statsItem.addActionListener(e -> showStatsWindow());
+
         this.setJMenuBar(menuBar);
 
         view = views[0];
@@ -339,6 +351,14 @@ public class MainWindow extends JFrame implements IWindow
 
     	legendPanel.setView(views[0]);
     	container.add(legendPanel, BorderLayout.EAST);
+    }
+
+    /** Открывает окно статистики (создается при первом вызове). Вызывать в EDT. */
+    void showStatsWindow()
+    {
+    	if(statsWindow==null)
+    		statsWindow = new StatsWindow(stats, this::getFileDirectory);
+    	statsWindow.showWindow();
     }
     /** Создает мир по размеру панели, если его еще нет (на паузе). */
     void ensureWorld()
@@ -742,6 +762,7 @@ public class MainWindow extends JFrame implements IWindow
 	 */
     public void paint() {
     	Image img = this.view.paint(world,this.paintPanel);
+    	stats.onFrame(world, world.isPaused());// статистика раз за кадр, а не за поколение
     	// значения снимаем сейчас, пока мир не меняется
     	String generation = " Generation: " + world.generation;
     	String population = " Population: " + world.population;

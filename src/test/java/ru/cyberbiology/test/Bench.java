@@ -13,6 +13,7 @@ import java.util.zip.GZIPOutputStream;
 
 import javax.swing.JPanel;
 
+import ru.cyberbiology.test.stats.StatsCollector;
 import ru.cyberbiology.test.view.ViewBasic;
 
 /**
@@ -222,6 +223,15 @@ public class Bench
 		Arrays.sort(sorted);
 		System.out.printf("ИТОГ: медиана %.1f пок/с, лучший %.1f пок/с, хеш мира в конце 0x%016x%n",
 				repeats > 0 ? sorted[repeats / 2] : 0, repeats > 0 ? sorted[repeats - 1] : 0, hash);
+		// стоимость одного снятия статистики (окно «Статистика»): снимается раз за кадр, на ходу не чаще 5 раз/с
+		StatsCollector stats = new StatsCollector();
+		World last = load(path, RUN_SEED);
+		for (int i = 0; i < 20; i++)
+			stats.sample(last); // прогрев
+		long s0 = System.nanoTime();
+		for (int i = 0; i < 100; i++)
+			stats.sample(last);
+		System.out.printf("статистика: %.3f мс на одно снятие точки%n", (System.nanoTime() - s0) / 1e6 / 100);
 	}
 
 	private record Result(int gens, long totalNs, long renderNs, int frames)

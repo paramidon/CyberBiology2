@@ -136,7 +136,7 @@ public class WorldParamsDialog extends JDialog
 		ProjectProperties props = owner.getProperties();
 		p.store(props);
 		props.save();
-		World world = MainWindow.world;
+		World world = owner.world;
 		if (world != null)
 			world.enqueue(w -> w.setParams(p));
 		dispose();
@@ -145,7 +145,7 @@ public class WorldParamsDialog extends JDialog
 	/** Показывает диалог (вызывать в EDT). */
 	public static void show(MainWindow owner)
 	{
-		World world = MainWindow.world;
+		World world = owner.world;
 		WorldParams current = world != null ? world.getParams() : WorldParams.load(owner.getProperties());
 		new WorldParamsDialog(owner, current).setVisible(true);
 	}
