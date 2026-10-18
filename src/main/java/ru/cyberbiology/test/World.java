@@ -4,7 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.SplittableRandom;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -45,7 +48,8 @@ public class World implements IWorld
 	public int width;
 	public int height;
 
-	public Bot[][] matrix; // Матрица мира
+	/** Клетки мира (T14: плоские массивы вместо матрицы объектов); новый объект при каждой смене размера */
+	public Cells cells;
 	public int generation;
 	public int population;
 	public int organic;
@@ -126,17 +130,73 @@ public class World implements IWorld
 	{
 		this.width = width;
 		this.height = height;
-		this.matrix = new Bot[width][height];
+		this.cells = new Cells(this, width, height);
 		// служебное состояние органики относилось к прежней матрице
 		decayQueue.clear();
 		decayTracking = false;
 		holdUsed = false;
 	}
 
-	@Override
-	public void setBot(Bot bot)
+	/** Следующий уникальный номер бота ({@link Cells#serial}); не сбрасывается при новом мире */
+	private int nextSerial = 1;
+
+	int newSerial()
 	{
-		this.matrix[bot.x][bot.y] = bot;
+		return nextSerial++;
+	}
+
+	/**
+	 * Раскладывает ботов по клеткам (поверх того, что там было) и восстанавливает связи многоклеточных по
+	 * координатам. Связь сохраняется, только если оба звена живые и ссылаются друг на друга: при обычной работе
+	 * связи всегда взаимные, невзаимные бывают лишь в испорченном файле. Бот с состоянием 0 ({@link Bot#LV_FREE},
+	 * «место свободно») оставляет клетку пустой.
+	 */
+	@Override
+	public void setBots(Collection<BotData> bots)
+	{
+		final Cells s = cells;
+		int[] rawPrev = new int[s.size];
+		int[] rawNext = new int[s.size];
+		Arrays.fill(rawPrev, -1);
+		Arrays.fill(rawNext, -1);
+		for (BotData b : bots)
+		{
+			int c = s.index(b.x, b.y);
+			if (b.alive == Bot.LV_FREE)
+			{
+				if (s.alive[c] != 0)
+					s.deleteBot(c);
+				rawPrev[c] = rawNext[c] = -1;
+				continue;
+			}
+			s.spawn(b.x, b.y);
+			s.alive[c] = (byte) b.alive;
+			s.health[c] = b.health;
+			s.mineral[c] = b.mineral;
+			s.red[c] = b.c_red;
+			s.green[c] = b.c_green;
+			s.blue[c] = b.c_blue;
+			s.adr[c] = (byte) b.adr;
+			s.direction[c] = (byte) b.direction;
+			s.setGenome(c, b.mind);
+			rawPrev[c] = b.mprevX > -1 && b.mprevY > -1 ? s.index(b.mprevX, b.mprevY) : -1;
+			rawNext[c] = b.mnextX > -1 && b.mnextY > -1 ? s.index(b.mnextX, b.mnextY) : -1;
+		}
+		for (int c = 0; c < s.size; c++)
+		{
+			if (s.alive[c] == 0)
+				continue;
+			s.mprev[c] = -1;
+			s.mnext[c] = -1;
+			if (s.alive[c] != Bot.LV_ALIVE)
+				continue;
+			int p = rawPrev[c];
+			if (p >= 0 && s.alive[p] == Bot.LV_ALIVE && rawNext[p] == c)
+				s.mprev[c] = p;
+			int n = rawNext[c];
+			if (n >= 0 && s.alive[n] == Bot.LV_ALIVE && rawPrev[n] == c)
+				s.mnext[c] = n;
+		}
 	}
 
 	/**
@@ -213,31 +273,37 @@ public class World implements IWorld
 		final boolean reverse = p.scanAlternate && (generation & 1) == 1;
 		final int xFirst = reverse ? width - 1 : 0;
 		final int xStep = reverse ? -1 : 1;
-		// обновляем матрицу
+		// обходим клетки по строкам (T14: массивы читаются подряд)
+		final Cells s = cells;
+		final byte[] alive = s.alive;
+		final int[] lastStep = s.lastStep;
+		final int gen = generation;
+		final int w = width;
 		for (int y = 0; y < height; y++)
 		{
-			for (int i = 0, x = xFirst; i < width; i++, x += xStep)
+			final int row = y * w;
+			for (int i = 0, x = xFirst; i < w; i++, x += xStep)
 			{
-				Bot bot = matrix[x][y];
-				if (bot == null)
+				int c = row + x;
+				byte a = alive[c];
+				if (a == 0)
 					continue;
-				if (bot.alive == Bot.LV_ORGANIC_HOLD)
+				if (a == Bot.LV_ORGANIC_HOLD)
 				{
 					// лежащая органика сама ничего не делает; в запись кадра она попадает как раньше
 					if (rec)
-						recorder.writeBot(bot, x, y);
+						recorder.writeBot(s, c);
 					continue;
 				}
 				// бот, уже сходивший в этом поколении (переместился сюда вниз/вправо), пропускаем
-				if (bot.lastStepGeneration != generation)
+				if (lastStep[c] != gen)
 				{
-					bot.lastStepGeneration = generation;
-					bot.step(); // выполняем шаг бота
-					if (rec && matrix[bot.x][bot.y] == bot)
+					lastStep[c] = gen;
+					int moved = s.step(c, x, y); // выполняем шаг бота
+					if (rec)
 					{
-						// вызываем обработчика записи бота; пишем там, где бот стоит теперь:
-						// шагнувший вниз/вправо иначе не попадал в кадр совсем (в старой клетке пусто, а в новой его пропускает обход)
-						recorder.writeBot(bot, bot.x, bot.y);
+						// пишем там, где бот стоит теперь: шагнувший вниз/вправо иначе не попадал в кадр совсем
+						recorder.writeBot(s, moved);
 					}
 				}
 			}
@@ -254,40 +320,46 @@ public class World implements IWorld
 	 * при выключении {@link WorldParams#organicHold} один раз разбудить всю лежащую органику.
 	 */
 	boolean holdUsed;
-	/** Органика в порядке появления (по {@link Bot#organicSince}); ведется, только пока включен {@link WorldParams#organicLifetime} */
-	private final ArrayDeque<Bot> decayQueue = new ArrayDeque<>();
-	private boolean decayTracking;
 
-	/**
-	 * Клетка (x, y) освободилась: если над ней лежит органика, она снова начинает тонуть.
-	 * Вызывать из каждого места, которое делает {@code matrix[x][y] = null} (Bot.moveBot, Bot.deleteBot).
-	 */
-	public void cellEmptied(int x, int y)
+	/** Запись очереди исчезновения: бот (по {@link Cells#serial}), поколение появления органики, клетка в тот момент */
+	private record Decay(int serial, int since, int cell)
 	{
-		if (y > 0)
-		{
-			Bot above = matrix[x][y - 1];
-			if (above != null && above.alive == Bot.LV_ORGANIC_HOLD)
-				above.alive = Bot.LV_ORGANIC_SINK;
-		}
 	}
+
+	/** Органика в порядке появления; ведется, только пока включен {@link WorldParams#organicLifetime} */
+	private final ArrayDeque<Decay> decayQueue = new ArrayDeque<>();
+	private boolean decayTracking;
 
 	/** Будит всю лежащую органику (после загрузки снимка и при выключении {@link WorldParams#organicHold}). */
 	public void wakeAllOrganic()
 	{
-		for (Bot[] column : matrix)
-			for (Bot b : column)
-				if (b != null && b.alive == Bot.LV_ORGANIC_HOLD)
-					b.alive = Bot.LV_ORGANIC_SINK;
+		byte[] alive = cells.alive;
+		for (int c = 0; c < alive.length; c++)
+			if (alive[c] == Bot.LV_ORGANIC_HOLD)
+				alive[c] = Bot.LV_ORGANIC_SINK;
 		holdUsed = false;
 	}
 
-	/** Бот только что стал органикой (смерть, правка): запоминаем поколение и ставим в очередь исчезновения. */
-	public void organicBorn(Bot bot)
+	/** Бот в клетке c только что стал органикой (смерть, правка): запоминаем поколение и ставим в очередь исчезновения. */
+	public void organicBorn(int c)
 	{
-		bot.organicSince = generation;
+		cells.organicSince[c] = generation;
 		if (decayTracking)
-			decayQueue.add(bot);
+			decayQueue.add(new Decay(cells.serial[c], generation, c));
+	}
+
+	/**
+	 * Где сейчас органика из очереди: она может только тонуть, не больше чем на клетку за поколение, поэтому
+	 * ищем в столбце ниже записанной клетки. -1 - ее уже нет (съели, стерли).
+	 */
+	private int findDecaying(Decay d)
+	{
+		final Cells s = cells;
+		int maxRows = generation - d.since() + 1;
+		for (int c = d.cell(), k = 0; c < s.size && k <= maxRows; c += s.width, k++)
+			if (s.serial[c] == d.serial() && s.alive[c] != 0)
+				return s.alive[c] <= Bot.LV_ORGANIC_SINK ? c : -1;
+		return -1;
 	}
 
 	/** Вызывается в начале поколения: приводит служебное состояние органики в соответствие с параметрами и убирает истекшую. */
@@ -296,24 +368,24 @@ public class World implements IWorld
 		if (!p.organicHold && holdUsed)
 			wakeAllOrganic();
 		int life = p.organicLifetime;
+		final Cells s = cells;
 		if (life > 0 && !decayTracking)
 		{
 			// исчезновение включили: органика, появившаяся раньше, отсчитывает срок от этого поколения
 			decayTracking = true;
 			decayQueue.clear();
-			ArrayList<Bot> all = new ArrayList<>();
-			for (int y = 0; y < height; y++)
-				for (int x = 0; x < width; x++)
+			ArrayList<Decay> all = new ArrayList<>();
+			for (int c = 0; c < s.size; c++) // по строкам, как обход мира
+			{
+				byte a = s.alive[c];
+				if (a != 0 && a <= Bot.LV_ORGANIC_SINK)
 				{
-					Bot b = matrix[x][y];
-					if (b != null && b.alive <= Bot.LV_ORGANIC_SINK)
-					{
-						if (b.organicSince < 0 || b.organicSince > generation)
-							b.organicSince = generation;
-						all.add(b);
-					}
+					if (s.organicSince[c] < 0 || s.organicSince[c] > generation)
+						s.organicSince[c] = generation;
+					all.add(new Decay(s.serial[c], s.organicSince[c], c));
 				}
-			all.sort(Comparator.comparingInt(b -> b.organicSince)); // сортировка устойчивая: порядок обхода сохраняется
+			}
+			all.sort(Comparator.comparingInt(Decay::since)); // сортировка устойчивая: порядок обхода сохраняется
 			decayQueue.addAll(all);
 		} else if (life <= 0 && decayTracking)
 		{
@@ -322,13 +394,14 @@ public class World implements IWorld
 		}
 		if (decayTracking)
 		{
-			Bot b;
-			while ((b = decayQueue.peek()) != null && generation - b.organicSince >= life)
+			Decay d;
+			while ((d = decayQueue.peek()) != null && generation - d.since() >= life)
 			{
 				decayQueue.poll();
 				// органику могли съесть или стереть, пока она ждала: тогда ее в клетке уже нет
-				if (b.alive <= Bot.LV_ORGANIC_SINK && matrix[b.x][b.y] == b)
-					b.deleteBot(b);
+				int c = findDecaying(d);
+				if (c >= 0)
+					s.deleteBot(c);
 			}
 		}
 	}
@@ -660,31 +733,18 @@ public class World implements IWorld
 
 	public void generateAdam()
 	{
-		// ========== 1 ==============
 		// бот номер 1 - это уже реальный бот
-		Bot bot = new Bot(this);
-
-		bot.adr = 0;
-		bot.x = width / 2; // координаты бота
-		bot.y = height / 2;
-		bot.health = 990; // энергия
-		bot.mineral = 0; // минералы
-		bot.alive = 3; // отмечаем, что бот живой
-		bot.c_red = 170; // задаем цвет бота
-		bot.c_blue = 170;
-		bot.c_green = 170;
-		bot.direction = 5; // направление
-		bot.mprev = null; // бот не входит в многоклеточные цепочки, поэтому
-							// ссылки
-		bot.mnext = null; // на предыдущего, следующего в многоклеточной цепочке
-							// пусты
-		for (int i = 0; i < 64; i++)
-		{ // заполняем геном командой 25 - фотосинтез
-			bot.mind[i] = 25;
-		}
-
-		matrix[bot.x][bot.y] = bot; // даём ссылку на бота в массиве world[]
-
+		Cells s = cells;
+		int c = s.spawn(width / 2, height / 2); // координаты бота; в многоклеточные цепочки не входит
+		s.adr[c] = 0;
+		s.health[c] = 990; // энергия
+		s.mineral[c] = 0; // минералы
+		s.alive[c] = Bot.LV_ALIVE; // отмечаем, что бот живой
+		s.red[c] = 170; // задаем цвет бота
+		s.blue[c] = 170;
+		s.green[c] = 170;
+		s.direction[c] = 5; // направление
+		Arrays.fill(s.mind, c * Bot.MIND_SIZE, (c + 1) * Bot.MIND_SIZE, (byte) 25); // геном - фотосинтез
 		return;
 	}
 	/**
@@ -709,9 +769,7 @@ public class World implements IWorld
 		setSize(snapshot.width(), snapshot.height());
 		clearCounters();
 		setSeed(seed);
-		for (Bot bot : snapshot.bots())
-			setBot(bot);
-		restoreLinks();
+		setBots(snapshot.bots());
 		wakeAllOrganic(); // в снимке лежащая органика могла быть записана как LV_ORGANIC_HOLD
 	}
 
@@ -721,7 +779,7 @@ public class World implements IWorld
 	 */
 	public void loadSnapshot(File file, long seed) throws IOException
 	{
-		applySnapshot(SnapshotReader.readSnapshot(file, this), seed);
+		applySnapshot(SnapshotReader.readSnapshot(file), seed);
 	}
 
 	private void clearCounters()
@@ -729,31 +787,6 @@ public class World implements IWorld
 		generation = 0;
 		population = 0;
 		organic = 0;
-	}
-
-	public void restoreLinks()
-	{
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
-			{
-				if (matrix[x][y] != null)
-				{
-					if (matrix[x][y].alive == 3)
-					{
-						Bot bot = matrix[x][y];
-						if(bot.mprevX>-1 && bot.mprevY>-1)
-						{
-							bot.mprev	= matrix[bot.mprevX][bot.mprevY];
-						}
-						if(bot.mnextX>-1 && bot.mnextY>-1)
-						{
-							bot.mnext	= matrix[bot.mnextX][bot.mnextY];
-						}
-					}
-				}
-			}
-		}
 	}
 
 	public boolean isRecording()
@@ -777,9 +810,30 @@ public class World implements IWorld
 		return this.recorder.awaitSaved(timeoutMillis);
 	}
 
+	/**
+	 * Ставит в клетку нового бота с умолчаниями прежнего {@code new Bot(world)} (живой, энергия 5, направление 2,
+	 * геном из нулей) и возвращает ссылку на него; см. {@link Cells#spawn}. Вызывать в потоке мира.
+	 */
+	public Bot newBot(int x, int y)
+	{
+		return new Bot(this, cells.spawn(x, y));
+	}
+
+	/** Все боты мира (живые и органика) по строкам: сверху вниз, слева направо. Вызывать в потоке мира. */
+	public List<Bot> bots()
+	{
+		List<Bot> list = new ArrayList<>();
+		for (int c = 0; c < cells.size; c++)
+			if (cells.alive[c] != 0)
+				list.add(new Bot(this, c));
+		return list;
+	}
+
+	/** Бот (фасад) в клетке или {@code null}, если клетка пуста. Вызывать в потоке мира. */
 	public Bot getBot(int botX, int botY)
 	{
-		return this.matrix[botX][botY];
+		int c = cells.index(botX, botY);
+		return cells.alive[c] == 0 ? null : new Bot(this, c);
 	}
 
 	@Override
@@ -805,9 +859,9 @@ public class World implements IWorld
 		this.recorder.makeSnapShot();
 	}
 	@Override
-	public Bot[][] getWorldArray()
+	public Cells getCells()
 	{
-		return  this.matrix;
+		return cells;
 	}
 	public void openFile(File file)
 	{

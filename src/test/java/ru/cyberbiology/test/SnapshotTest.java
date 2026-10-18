@@ -3,7 +3,6 @@ package ru.cyberbiology.test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -82,8 +81,7 @@ class SnapshotTest
 		World source = new World(null, 20, 10, 1);
 		Bot first = GeneTest.put(source, 3, 4, 500, Bot.LV_ALIVE);
 		Bot second = GeneTest.put(source, 4, 4, 500, Bot.LV_ALIVE);
-		first.mnext = second;
-		second.mprev = first;
+		first.linkNext(second);
 		File file = save(source);
 
 		World target = new World(null, 5, 5, 1);
@@ -92,10 +90,10 @@ class SnapshotTest
 		Bot b = target.getBot(4, 4);
 		assertNotNull(a);
 		assertNotNull(b);
-		assertSame(b, a.mnext);
-		assertSame(a, b.mprev);
-		assertNull(a.mprev);
-		assertNull(b.mnext);
+		assertEquals(b, a.getNext());
+		assertEquals(a, b.getPrev());
+		assertNull(a.getPrev());
+		assertNull(b.getNext());
 		assertEquals(WorldHash.of(source), WorldHash.of(target));
 	}
 
@@ -109,8 +107,7 @@ class SnapshotTest
 		target.loadSnapshot(file, 1);
 		assertEquals(7, target.width);
 		assertEquals(3, target.height);
-		for (Bot[] column : target.matrix)
-			for (Bot bot : column)
+		for (Bot bot : target.bots())
 				assertNull(bot);
 	}
 
@@ -146,14 +143,14 @@ class SnapshotTest
 		{
 			World source = new World(null, 30, 20, 1);
 			source.generateAdam();
-			Bot adam = source.matrix[source.width / 2][source.height / 2];
+			Bot adam = source.getBot(source.width / 2, source.height / 2);
 			assertNotNull(adam);
 			switch (field)
 			{
-				case "mind" -> adam.mind[10] = 64;
-				case "adr" -> adam.adr = -1;
-				case "direction" -> adam.direction = 8;
-				default -> adam.alive = 7;
+				case "mind" -> adam.setGene(10, 64);
+				case "adr" -> adam.setAdr(-1);
+				case "direction" -> source.cells.direction[adam.cell()] = 8;
+				default -> source.cells.alive[adam.cell()] = 7;
 			}
 			File bad = new File(dir, field + SnapshotReader.SNAPSHOT_SUFFIX);
 			new RecordManager(source).writeSnapshot(bad);

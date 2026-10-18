@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -120,12 +119,12 @@ class ToolsTest
 		List<Cell> cells = new Brush(3, Brush.Shape.SQUARE).cells(10, 10, 20, 20);
 		int placed = WorldEdits.placeOrganic(world, cells);
 		assertEquals(8, placed); // центр занят Адамом
-		assertEquals(Bot.LV_ALIVE, world.matrix[10][10].alive);
-		Bot o = world.matrix[9][9];
+		assertEquals(Bot.LV_ALIVE, world.getBot(10, 10).getAlive());
+		Bot o = world.getBot(9, 9);
 		assertNotNull(o);
-		assertEquals(Bot.LV_ORGANIC_SINK, o.alive);
-		assertEquals(9, o.x);
-		assertEquals(9, o.y);
+		assertEquals(Bot.LV_ORGANIC_SINK, o.getAlive());
+		assertEquals(9, o.getX());
+		assertEquals(9, o.getY());
 		assertEquals(0, WorldEdits.placeOrganic(world, cells)); // повторно - все занято
 	}
 
@@ -135,10 +134,10 @@ class ToolsTest
 		World world = emptyWorld(10, 10);
 		WorldEdits.placeOrganic(world, 4, 2);
 		world.runHeadless(30);
-		assertNull(world.matrix[4][2]);
-		Bot o = world.matrix[4][9];
+		assertNull(world.getBot(4, 2));
+		Bot o = world.getBot(4, 9);
 		assertNotNull(o);
-		assertEquals(Bot.LV_ORGANIC_HOLD, o.alive); // упёрлась в дно: с T8 лежит
+		assertEquals(Bot.LV_ORGANIC_HOLD, o.getAlive()); // упёрлась в дно: с T8 лежит
 	}
 
 	// ---------------------------- бот ----------------------------
@@ -152,15 +151,15 @@ class ToolsTest
 			genome[i] = (byte) (i % 64);
 		Bot bot = WorldEdits.placeBot(world, 3, 4, genome);
 		assertNotNull(bot);
-		assertSame(bot, world.matrix[3][4]);
-		assertEquals(3, bot.x);
-		assertEquals(4, bot.y);
-		assertEquals(Bot.LV_ALIVE, bot.alive);
-		assertEquals(WorldEdits.PLACED_BOT_HEALTH, bot.health);
-		assertTrue(bot.direction >= 0 && bot.direction < 8);
-		assertTrue(java.util.Arrays.equals(genome, bot.mind));
-		assertNotNull(bot.mind);
-		assertTrue(bot.mind != genome, "геном скопирован, а не разделен");
+		assertEquals(bot, world.getBot(3, 4));
+		assertEquals(3, bot.getX());
+		assertEquals(4, bot.getY());
+		assertEquals(Bot.LV_ALIVE, bot.getAlive());
+		assertEquals(WorldEdits.PLACED_BOT_HEALTH, bot.getHealth());
+		assertTrue(bot.getDirection() >= 0 && bot.getDirection() < 8);
+		assertTrue(java.util.Arrays.equals(genome, bot.getMind()));
+		assertNotNull(bot.getMind());
+		assertTrue(bot.getMind() != genome, "геном скопирован, а не разделен");
 		assertNull(WorldEdits.placeBot(world, 3, 4, genome), "занятая клетка");
 		assertNull(WorldEdits.placeBot(world, -1, 0, genome), "вне мира");
 		assertNull(WorldEdits.placeBot(world, 0, 20, genome), "вне мира");
@@ -174,8 +173,8 @@ class ToolsTest
 		genome[0] = 100;
 		genome[1] = -1;
 		Bot bot = WorldEdits.placeBot(world, 1, 1, genome);
-		assertEquals(36, bot.mind[0]);
-		assertEquals(63, bot.mind[1]);
+		assertEquals(36, bot.getGene(0));
+		assertEquals(63, bot.getGene(1));
 		world.runHeadless(50); // не падает на неизвестной команде
 	}
 
@@ -187,12 +186,12 @@ class ToolsTest
 		assertEquals(25, WorldEdits.placeBots(world, cells, GenomePresets.RANDOM));
 		Set<String> genomes = new HashSet<>();
 		for (Cell c : cells)
-			genomes.add(java.util.Arrays.toString(world.matrix[c.x()][c.y()].mind));
+			genomes.add(java.util.Arrays.toString(world.getBot(c.x(), c.y()).getMind()));
 		assertTrue(genomes.size() > 20, "случайные геномы разные");
 		// набор может вернуть null (пустой буфер): ничего не ставим
 		World other = emptyWorld(10, 10);
 		assertEquals(0, WorldEdits.placeBots(other, List.of(new Cell(1, 1)), new GenomeBuffer().asPreset()));
-		assertNull(other.matrix[1][1]);
+		assertNull(other.getBot(1, 1));
 	}
 
 	@Test
@@ -200,7 +199,7 @@ class ToolsTest
 	{
 		World world = emptyWorld(20, 20);
 		world.generateAdam();
-		assertTrue(java.util.Arrays.equals(world.matrix[10][10].mind, GenomePresets.adam()));
+		assertTrue(java.util.Arrays.equals(world.getBot(10, 10).getMind(), GenomePresets.adam()));
 	}
 
 	@Test
@@ -210,7 +209,7 @@ class ToolsTest
 		{
 			World world = emptyWorld(60, 40);
 			WorldEdits.placeBots(world, new Brush(9, Brush.Shape.SQUARE).cells(30, 20, 60, 40), preset);
-			assertTrue(world.matrix[30][20] != null);
+			assertTrue(world.getBot(30, 20) != null);
 			world.runHeadless(300);
 		}
 	}
@@ -220,12 +219,12 @@ class ToolsTest
 	{
 		World world = emptyWorld(20, 20);
 		Bot predator = WorldEdits.placeBot(world, 10, 10, GenomePresets.predator());
-		predator.direction = 5; // вниз; параметр команды 0 = вперед
+		predator.setDirection(5); // вниз; параметр команды 0 = вперед
 		WorldEdits.placeOrganic(world, 10, 11);
-		int before = predator.health;
+		int before = predator.getHealth();
 		world.runHeadless(1);
-		assertNull(world.matrix[10][11], "органика съедена");
-		assertTrue(predator.health > before + 50, "энергия выросла: " + predator.health);
+		assertNull(world.getBot(10, 11), "органика съедена");
+		assertTrue(predator.getHealth() > before + 50, "энергия выросла: " + predator.getHealth());
 	}
 
 	@Test
@@ -233,9 +232,9 @@ class ToolsTest
 	{
 		World world = emptyWorld(20, 20);
 		Bot predator = WorldEdits.placeBot(world, 10, 5, GenomePresets.predator());
-		predator.direction = 5;
+		predator.setDirection(5);
 		world.runHeadless(3);
-		assertTrue(predator.y > 5, "хищник шагнул вниз: y=" + predator.y);
+		assertTrue(predator.getY() > 5, "хищник шагнул вниз: y=" + predator.getY());
 	}
 
 	// ---------------------------- ластик ----------------------------
@@ -250,8 +249,8 @@ class ToolsTest
 		for (int x = 0; x < 20; x++)
 			for (int y = 0; y < 20; y++)
 				if (x != 15 || y != 15)
-					assertNull(world.matrix[x][y]);
-		assertNotNull(world.matrix[15][15]);
+					assertNull(world.getBot(x, y));
+		assertNotNull(world.getBot(15, 15));
 		assertTrue(WorldEdits.erase(world, 15, 15));
 		assertFalse(WorldEdits.erase(world, 15, 15), "уже пусто");
 		assertFalse(WorldEdits.erase(world, -3, 4), "вне мира");
@@ -264,16 +263,13 @@ class ToolsTest
 		Bot a = WorldEdits.placeBot(world, 5, 5, GenomePresets.adam());
 		Bot b = WorldEdits.placeBot(world, 6, 5, GenomePresets.adam());
 		Bot c = WorldEdits.placeBot(world, 7, 5, GenomePresets.adam());
-		a.mnext = b;
-		b.mprev = a;
-		b.mnext = c;
-		c.mprev = b;
+		a.linkNext(b);
+		b.linkNext(c);
 		assertTrue(WorldEdits.erase(world, 6, 5));
-		assertNull(a.mnext);
-		assertNull(c.mprev);
-		assertNull(b.mprev);
-		assertNull(b.mnext);
-		assertNull(world.matrix[6][5]);
+		assertNull(a.getNext());
+		assertNull(c.getPrev());
+		assertFalse(b.exists());
+		assertNull(world.getBot(6, 5));
 		world.runHeadless(20); // оставшиеся живут без падений
 	}
 
@@ -309,13 +305,13 @@ class ToolsTest
 		assertNull(WorldEdits.readGenome(world, 3, 3), "у органики генома нет");
 		assertNull(WorldEdits.readGenome(world, 9, 9), "пустая клетка");
 		byte[] genome = WorldEdits.readGenome(world, 2, 2);
-		assertTrue(java.util.Arrays.equals(source.mind, genome));
-		assertTrue(genome != source.mind);
+		assertTrue(java.util.Arrays.equals(source.getMind(), genome));
+		assertTrue(genome != source.getMind());
 
 		GenomeBuffer buffer = new GenomeBuffer();
 		buffer.set(genome, "бот (2, 2)");
 		assertEquals(1, WorldEdits.placeBots(world, List.of(new Cell(12, 12)), buffer.asPreset()));
-		assertTrue(java.util.Arrays.equals(source.mind, world.matrix[12][12].mind));
+		assertTrue(java.util.Arrays.equals(source.getMind(), world.getBot(12, 12).getMind()));
 	}
 
 	// ---------------------------- осмотр ----------------------------
@@ -325,7 +321,7 @@ class ToolsTest
 	{
 		World world = emptyWorld(20, 20);
 		Bot bot = WorldEdits.placeBot(world, 4, 4, GenomePresets.predator());
-		bot.adr = 6;
+		bot.setAdr(6);
 		BotInfo info = BotInfo.capture(bot);
 		assertEquals(4, info.x());
 		assertEquals(Bot.LV_ALIVE, info.alive());
@@ -347,13 +343,12 @@ class ToolsTest
 		World world = emptyWorld(20, 20);
 		Bot a = WorldEdits.placeBot(world, 5, 5, GenomePresets.adam());
 		Bot b = WorldEdits.placeBot(world, 6, 5, GenomePresets.adam());
-		a.mnext = b;
-		b.mprev = a;
+		a.linkNext(b);
 		assertTrue(BotInfo.capture(a).summary().contains("след. (6, 5)"));
 		assertTrue(BotInfo.capture(b).summary().contains("пред. (5, 5)"));
 
 		WorldEdits.placeOrganic(world, 1, 1);
-		BotInfo organic = BotInfo.capture(world.matrix[1][1]);
+		BotInfo organic = BotInfo.capture(world.getBot(1, 1));
 		assertEquals(0, organic.genomeRows().length);
 		assertTrue(organic.summary().contains("органика"));
 	}
@@ -386,10 +381,9 @@ class ToolsTest
 		int[] count = new int[2];
 		editAndWait(world, w -> guarded(errors, () ->
 		{
-			for (Bot[] column : w.matrix)
-				for (Bot b : column)
+			for (Bot b : w.bots())
 					if (b != null)
-						count[b.alive == Bot.LV_ALIVE ? 0 : 1]++;
+						count[b.getAlive() == Bot.LV_ALIVE ? 0 : 1]++;
 		}));
 		assertTrue(errors.isEmpty(), errors.toString());
 		assertEquals(cells.size(), count[0]);
@@ -400,8 +394,7 @@ class ToolsTest
 		boolean[] empty = {true};
 		editAndWait(world, w ->
 		{
-			for (Bot[] column : w.matrix)
-				for (Bot b : column)
+			for (Bot b : w.bots())
 					if (b != null)
 						empty[0] = false;
 		});

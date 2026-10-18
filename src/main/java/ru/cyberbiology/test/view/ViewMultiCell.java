@@ -3,7 +3,7 @@ package ru.cyberbiology.test.view;
 import java.util.ArrayList;
 import java.util.List;
 
-import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.prototype.view.LegendEntry;
 
 public class ViewMultiCell extends AbstractView
@@ -32,9 +32,9 @@ public class ViewMultiCell extends AbstractView
 		return legend;
 	}
 	@Override
-	protected int aliveColor(Bot bot)
+	protected int aliveColor(Cells cells, int c)
 	{
-		switch (bot.isMulti())
+		switch (cells.isMulti(c))
 		{
 			case 1:// - есть MPREV,
 				return MAGENTA;
@@ -43,7 +43,7 @@ public class ViewMultiCell extends AbstractView
 			case 3:// есть MPREV и MNEXT
 				return MAGENTA;
 			default:
-				return botColor(bot);
+				return botColor(cells, c);
 		}
 	}
 }

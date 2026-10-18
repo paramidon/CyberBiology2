@@ -126,9 +126,9 @@ class SeasonsTest
 		int[] gains = new int[generations];
 		for (int g = 0; g < generations; g++)
 		{
-			int before = bot.health;
+			int before = bot.getHealth();
 			world.runHeadless(1);
-			gains[g] = bot.health - before;
+			gains[g] = bot.getHealth() - before;
 		}
 		return gains;
 	}

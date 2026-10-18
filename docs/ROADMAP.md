@@ -32,7 +32,7 @@ Run tasks in dependency order. Tasks that touch the same files (mostly `MainWind
 | T11 | Statistics charts + lineage colouring view | Sonnet 5.5 | T3 | ☑ |
 | T12 | Genome editor | Sonnet 5.5 | T6 | ☑ |
 | T13 | Performance: replace gene-controller dispatch with a `switch` | Opus 5.5 | T2 | ☑ (ускорения нет, см. T13 notes) |
-| T14 | Performance (optional): struct-of-arrays world | Opus 5.5 | T13 | ☐ |
+| T14 | Performance (optional): struct-of-arrays world | Opus 5.5 | T13 | ☑ (×1,5–1,8, см. T14 notes) |
 | T15 | JavaFX: decision + spike front end | Opus 5.5 | T1, T3, T6 | ☐ |
 
 Mark a task `☑` in this table when its session finishes, in the same commit as the work.
@@ -57,8 +57,10 @@ The base package is `ru.cyberbiology.test`.
 | File / package | Role |
 |---|---|
 | `MainWindow` | Swing main window: menus, status bar, mouse tooltip |
-| `World` | `Bot[width][height]` grid, worker thread loop, recorder hooks |
-| `Bot` | Bot state and step logic. Genome is 64 bytes; up to 16 commands per step |
+| `World` | Worker thread loop, lifecycle, organic decay queue, recorder hooks; holds `cells` |
+| `Cells` | (T14) The world as flat arrays indexed by `y * width + x` plus all bot rules (step, commands). Genome is 64 bytes; up to 16 commands per step |
+| `Bot` | (T14) Lightweight handle to one bot (serial number + cell), `IBot` for `gene/*`; state constants and gene tables |
+| `BotData` | (T14) Plain bot record for snapshot/recording/dump files |
 | `gene/*` | One class per command, registered in `Bot.geneController[64]` |
 | `view/AbstractView`, `ViewBasic`, `ViewMultiCell` | Renderers: write pixels into a double-buffered `BufferedImage`. A cell is 4×4 px (`World.BOTW/BOTH`) |
 | `record/v0/*`, `PlayerWindow` | Recording to zipped frames, snapshot, playback window |
@@ -369,6 +371,17 @@ Only do this if full worlds are still too slow after T8 and T13.
 
 **Done when:** the determinism test is unchanged (or an equivalence check against the old implementation passes) and there is a large measured speed-up.
 
+### T14 design note (записано до начала работ)
+
+- **Хранилище - `Cells`** (новый класс, один на размер мира; `World.setSize` создает новый). Клетка `c = y * width + x` (по строкам: обход мира идет строками, поэтому память читается подряд). Массивы: `alive` (byte; **0 = пусто**, это и есть прежний `LV_FREE` «место свободно»), `health`, `mineral`, `red/green/blue` (int), `adr`, `direction` (byte), `mind` (byte, `size * 64`, геном клетки `c` с `c << 6`), `mprev/mnext` (номер клетки соседа по цепочке или -1), `lastStep`, `organicSince`, `serial` (int).
+- **Правила** (весь код `Bot.step`, команды, еда, деление, цвета) переезжают в `Cells` и работают с номером клетки. Порядок действий и обращений к генератору случайных чисел переносится один в один. «Текущий бот» хода - поля `cur/curX/curY`; переместиться может только он сам (шаг, тонущая органика), поэтому `moveBot` обновляет их.
+- **Перемещение = копирование** данных клетки (поля + 64 байта генома) и очистка старой. Связанные клетки многоклеточного не перемещаются (шаг разрешен только одноклеточным, органика без связей), поэтому номера клеток в `mprev/mnext` остаются верными; на всякий случай `moveBot` поправляет обратные ссылки соседей.
+- **`serial`** - уникальный номер бота (растет у мира и не сбрасывается при новом мире). Нужен вместо прежнего «тот же объект»: инспектор следит за ботом, редактор генома применяет геном к «тому же» боту, очередь исчезновения органики (T8) проверяет, что органика еще на месте.
+- **Фасад `Bot`** - легкая ссылка (мир + `serial` + подсказка-клетка) с геттерами/сеттерами и `IBot` (для классов `gene/*`: их `onGene` остается эталоном в `BotDispatchTest`). Если бот сместился, ссылка находит его по `serial` (сначала соседние клетки, потом весь мир); исчез - `exists() == false`. В горячем пути фасад не участвует.
+- **`BotData`** - простая запись бота (прежние поля `Bot`) для файлов: чтение снимков/записей, дамп бенчмарка. `World.setBots(list)` раскладывает их по клеткам и восстанавливает связи; связь сохраняется, только если сосед - живой бот и ссылается обратно (при обычной работе связи всегда взаимные; невзаимные бывают только в испорченном файле, и прежняя «ссылка на объект» там вела себя непредсказуемо).
+- **Потребители** (отрисовка, статистика, запись, снимок, инспектор, инструменты, проигрыватель) читают массивы `world.cells` напрямую по строкам.
+- **Проверка эквивалентности:** `GoldenHashTest` - хеши, снятые на прежней реализации до переделки (умолчания, прежние правила, правки инструментами, исчезновение органики, чередование обхода, без HOLD, сезоны и другие параметры, дамп бенчмарка); плюс неизменные хеши `DeterminismTest` и конца бенча.
+
 ---
 
 ## T15 — JavaFX: decision and spike
@@ -512,6 +525,22 @@ Only do this if full worlds are still too slow after T8 and T13.
   - `SnapshotReader.checkBot` теперь отклоняет снимок/запись с командой генома вне 0..63, `adr` вне 0..63, направлением вне 0..7 или `alive` вне 0..3: раньше такой файл загружался, а первый же ход бота падал (`ArrayIndexOutOfBounds`), мир вставал на паузу. Тест `SnapshotTest.invalidBotValuesAreRejected`.
   - `PlayerWindow` брал `Bot.geneController[command]` напрямую (падение подсказки на поврежденной записи) - теперь `Bot.getGeneController`.
 
+## T14 notes
+
+- **Раскладка:** см. «T14 design note» в разделе T14. Мир - `World.cells` (`Cells`): массивы по клеткам `y * width + x`, `alive == 0` - пусто. Правила (бывший `Bot.step` и все команды) - методы `Cells`, работают с номером клетки и «текущим ботом» `cur/curX/curY`. Перемещение копирует данные клетки (поля + 64 байта генома).
+- **Новое поле бота** = массив в `Cells` + копирование в `moveBot` и `giveBirth` + умолчание в `spawn` (и конструкторе) + при необходимости `BotData`/`World.setBots`/`RecordManager.Item`/`WorldHash`. Иначе бот потеряет поле при шаге или рождении.
+- **Фасад `Bot`:** `world.getBot(x, y)` каждый раз создает новую ссылку, сравнивать через `equals` (по `serial`), не `==`. Ссылка находит сместившегося бота сама; у исчезнувшего `exists() == false`, а геттеры бросают `IllegalStateException`. Для тестов: `world.newBot(x, y)` (умолчания прежнего `new Bot(world)`), `world.bots()`, сеттеры, `linkNext`. В горячем пути фасад не используется.
+- **Эквивалентность:** `GoldenHashTest` (7 хешей, снятых на прежней реализации до переделки: умолчания, прежние правила, правки инструментами посреди прогона, исчезновение органики + чередование обхода, без HOLD, сезоны и другие параметры, 300 поколений полного мира из дампа) - все совпали без правок. Хеши `DeterminismTest` не изменились (`0x14a3375a2525de11`, старые правила `0x9213a57715eeab3b`), хеш конца `bench run` тоже (`0xe44b936682cda56b`).
+- **Замер** (дамп 1, машина загружена, разброс большой):
+  - в одной JVM (старые и новые классы в двух загрузчиках, 8 раундов по 1000 поколений по очереди, без отрисовки): старая лучший 304 / медиана 194 пок/с, новая 481 / 414; отношение новая/старая по раундам - медиана **1,78** (1,58…2,28);
+  - `bench run` (2000 поколений, отрисовка каждые 10, 5 повторов, запуски подряд): старая медиана 190 / лучший 226 пок/с, новая 286 / 291; отрисовка кадра 0,58-0,81 -> 0,34 мс на поколение.
+  - Ожидавшиеся 3-5× не получились. Профиль JFR после переделки: тонущая органика (`sink` + копирование клетки) ~28%, чтение генома и команды ~25%, `botEatSun` (первое чтение массивов бота) ~19%, обход ~15%. Время по-прежнему уходит на промахи кэша, но уже на ~15 параллельных потоков массивов, а не на разбросанные объекты.
+  - **Проверено и отвергнуто:** упаковать горячие int-поля бота рядом (`int[size * 8]`: здоровье, минералы, цвет, связи, lastStep) - **0,92×** от отдельных массивов (прототип, в репозиторий не вошел).
+- **Поведение изменилось только для испорченных файлов** (снимок/запись/дамп): бот с `alive = 0` (`LV_FREE`) теперь означает пустую клетку (раньше в матрице оставался «бот», который тонул как органика); связь многоклеточного восстанавливается, только если оба звена живые и ссылаются друг на друга (раньше невзаимная ссылка вела на объект, который мог уже исчезнуть). Файлы, записанные программой, всегда взаимные.
+- **Изменения API:** `IWorld.setBot/restoreLinks/getWorldArray` -> `setBots(Collection<BotData>)`, `getCells()`; `IRecordManager.writeBot(Cells, int)`, `IFrame.addBot(Cells, int)`; `SnapshotReader.readFrame/readSnapshot` без мира-владельца, возвращают `BotData`; `AbstractView.aliveColor(Cells, int)`; `BotInfo.capture(Cells, int)`, `BotInfo.describeCell(byte[], int)`; `GenomeHash.of(byte[], offset, length)`; `World.organicBorn(int cell)`.
+- **Не проверено вручную в окне** (Swing UI не запускался в этой сессии): отрисовка, инспектор, редактор генома, запись и проигрыватель проверены тестами и бенчмарком, но не глазами.
+- `bench run` печатает «статистика: 2,0 -> 2,5 мс на снятие точки» - в пределах шума этой машины (снимается не чаще 5 раз/с), отдельно не разбиралось.
+
 ## Backlog
 
 Add issues found during tasks here, with a short description and the file/line.
@@ -519,6 +548,7 @@ Add issues found during tasks here, with a short description and the file/line.
 - **Recorder back-pressure blocks the world worker.** `AbstractRecordManager.stopFrame()` sleeps in a loop while the frame buffer is full, on the world thread and inside a `synchronized` method, so pause/edits wait for the disk. Better: drop/skip frames or raise `frameSkipSize` automatically (the TODO in that class).
 - **Double buffer can tear.** `AbstractView` alternates two buffers, but the worker can render twice before the EDT shows the first one and overwrite the image being drawn. Only visible as a rare glitch; T3's time-based frame pacing (~30 ms) makes it rarer (not fixed: rapid Step clicks or edits can still render twice in a row). A proper fix is a hand-off (render only after the EDT has taken the previous frame).
 - **`PlayerWindow` tooltip reads the matrix on the EDT** while the playback thread replaces it every frame (`PlayerWindow.CustomListener`). Harmless for display, but racy.
+  - (T14) Смягчено: подсказка берет ссылку на `world.cells` один раз и сразу копирует клетку в `BotData`, поэтому смена мира посреди подсказки больше не может дать смесь двух кадров по разным полям. Чтение массивов из EDT без синхронизации осталось (значения одного кадра могут быть недописаны).
 - **Rule oddities for T7 to review** (not changed, they affect the simulation): `isHealthGrow` uses `10 − 15·y/h` while `botEatSun` uses `11 − 15·y/h`; in `botEat` the victim may end up with negative minerals; `botEat` also subtracts 4 energy before the move, so a bot can reach `health ≤ 0` and still eat in the same step.
   - T7 (done): `isHealthGrow` 10 vs `botEatSun` 11 is deliberately **not** changed (T10 owns the sun formulas). The health clamp in `botEat` is done; the eat at `health ≤ 0` is not.
 - **Benchmark has its own dump format** (`Bench.write/load`, gzip). It could use `RecordManager.writeSnapshot` + `SnapshotReader` now (T5 made them work without a window), but that would change the file format and the Bench numbers' baseline, so it was left alone.

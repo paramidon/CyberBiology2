@@ -7,8 +7,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.zip.ZipInputStream;
 
-import ru.cyberbiology.test.Bot;
-import ru.cyberbiology.test.World;
+import ru.cyberbiology.test.BotData;
 import ru.cyberbiology.test.prototype.IWorld;
 import ru.cyberbiology.test.prototype.record.IFrame;
 /**
@@ -97,14 +96,12 @@ public class PlaybackManager
 			{
 				while(started)
 				{
-					List<Bot> bots	= SnapshotReader.readFrame(in,(World) world,width,height);
+					List<BotData> bots	= SnapshotReader.readFrame(in,width,height);
 					if(bots==null)
 						break;
 
 					world.setSize(width,height);
-					for(Bot bot : bots)
-						world.setBot(bot);
-					world.restoreLinks();
+					world.setBots(bots);
 					frameNo++;
 					world.paint();
 					sleep(20);

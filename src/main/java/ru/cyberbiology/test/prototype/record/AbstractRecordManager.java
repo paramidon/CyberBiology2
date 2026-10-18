@@ -16,7 +16,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
-import ru.cyberbiology.test.prototype.IBot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.prototype.IWorld;
 /**
  * Абстрактный класс , реализующий базовый функционал
@@ -178,10 +178,10 @@ public abstract class AbstractRecordManager implements IRecordManager
 	{
 		return frameSkipSize;
 	}
-	public synchronized void writeBot(IBot bot, int x, int y)
+	public synchronized void writeBot(Cells cells, int c)
 	{
-		if(bot!=null && this.frame!=null)
-			this.frame.addBot(bot, x, y);
+		if(this.frame!=null)
+			this.frame.addBot(cells, c);
 	}
 
 	public boolean isRecording()

@@ -220,7 +220,7 @@ public class PlayerWindow extends JFrame implements IWindow
     class CustomListener implements MouseListener {
     	 
         public void mouseClicked(MouseEvent e) {
-        	if(world==null || world.matrix==null) return;// файл еще не открыт
+        	if(world==null || world.cells==null) return;// файл еще не открыт
         	
         	Point p	= e.getPoint();
         	int x	= (int) p.getX();
@@ -229,7 +229,10 @@ public class PlayerWindow extends JFrame implements IWindow
         	int botX=x/BOTW;
         	int botY=y/BOTH;
         	if(botX>=world.width || botY>=world.height) return;// клик вне мира
-        	Bot bot	= world.getBot(botX,botY);
+        	// T14: данные клетки копируются сразу (поток проигрывания заменяет мир каждый кадр)
+        	ru.cyberbiology.test.Cells cells	= world.cells;
+        	int cell	= cells.index(botX, botY);
+        	BotData bot	= cells.isEmpty(cell) ? null : BotData.of(cells, cell);
         	if(bot!=null)
         	{
         		if(buffer!=null)
@@ -244,7 +247,7 @@ public class PlayerWindow extends JFrame implements IWindow
         		StringBuilder buf	= new StringBuilder();
         		buf.append("<html>");
         		buf.append("<p>Многоклеточный: ");
-        		switch(bot.isMulti())
+        		switch((bot.mprevX>=0 ? 1 : 0) + (bot.mnextX>=0 ? 2 : 0))
         		{
         			case 0:// - нет,
         				buf.append("нет</p>");
@@ -281,7 +284,7 @@ public class PlayerWindow extends JFrame implements IWindow
                     	buf.append("<p>");
                     	buf.append(String.valueOf(i));
                     	buf.append("&nbsp;");
-                    	buf.append(cont.getDescription(bot, i));
+                    	buf.append(cont.getDescription(null, i));
                     	buf.append("</p>");
                     }
                 }
@@ -317,7 +320,7 @@ public class PlayerWindow extends JFrame implements IWindow
 	public void setView(IView view)
 	{
 		this.view	= view;
-		if(world!=null && world.matrix!=null)
+		if(world!=null && world.cells!=null)
 			this.paint();
 	}
     /**

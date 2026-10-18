@@ -13,7 +13,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import ru.cyberbiology.test.Bot;
-import ru.cyberbiology.test.prototype.IBot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.prototype.IWorld;
 import ru.cyberbiology.test.prototype.record.AbstractRecordManager;
 import ru.cyberbiology.test.prototype.record.IFrame;
@@ -178,16 +178,11 @@ public class RecordManager extends AbstractRecordManager
 			out.writeInt(height);
 			
 			Frame frame = (Frame) this.newFrame();
-			Bot[][] w	= this.getWorld().getWorldArray();
-	        for (int y = 0; y < height; y++)
+			Cells cells	= this.getWorld().getCells();
+	        for (int c = 0; c < cells.size; c++) // по строкам: y, затем x
 	        {
-	            for (int x = 0; x < width; x++)
-	            {
-	            	if (w[x][y] != null)
-	            	{
-	            		frame.addBot(w[x][y], x, y);
-	            	}
-	            }
+	        	if (cells.alive[c] != 0)
+	        		frame.addBot(cells, c);
 	        }
 			frame.save(out);
 			out.writeInt(0);// Следующий фрейм размером 0 - больше данных нет, конец записи
@@ -213,9 +208,9 @@ public class RecordManager extends AbstractRecordManager
 			}
 			return length;
 		}
-		public void addBot(IBot bot, int x, int y)
+		public void addBot(Cells cells, int c)
 		{
-			this.list.add(new Item((Bot)bot, x, y));
+			this.list.add(new Item(cells, c));
 		}
 	}
 	class Item
@@ -240,41 +235,39 @@ public class RecordManager extends AbstractRecordManager
 		int bot_mnext_y;
 		byte[] mind;
 		
-		public Item(Bot bot, int x, int y)
+		public Item(Cells cells, int c)
 		{
-			// жестко сохраняем все зхначения, так как к моменту сохранения кадра данные могут изменится
-			bot_adr	= (byte) bot.adr;
-			bot_x	= bot.x;
-			bot_y	= bot.y;
-			bot_health= bot.health;
-			bot_mineral= bot.mineral;
-			bot_alive= (byte) bot.alive;
-			bot_c_red= bot.c_red;
-			bot_c_green= bot.c_green;
-			bot_c_blue	= bot.c_blue;
-			bot_direction= (byte) bot.direction;
+			// жестко сохраняем все значения, так как к моменту сохранения кадра данные могут измениться
+			bot_adr	= cells.adr[c];
+			bot_x	= cells.xOf(c);
+			bot_y	= cells.yOf(c);
+			bot_health= cells.health[c];
+			bot_mineral= cells.mineral[c];
+			bot_alive= cells.alive[c];
+			bot_c_red= cells.red[c];
+			bot_c_green= cells.green[c];
+			bot_c_blue	= cells.blue[c];
+			bot_direction= cells.direction[c];
 			
-			if(bot.mprev!=null)
+			int prev	= cells.mprev[c];
+			if(prev>=0)
 			{
-				bot_mprev_x	= bot.mprev.x;
-				bot_mprev_y	= bot.mprev.y;
+				bot_mprev_x	= cells.xOf(prev);
+				bot_mprev_y	= cells.yOf(prev);
 			}else
 			{
 				bot_mprev_x	= bot_mprev_y = -1;
 			}
-			if(bot.mnext!=null)
+			int next	= cells.mnext[c];
+			if(next>=0)
 			{
-				bot_mnext_x	= bot.mnext.x;
-				bot_mnext_y	= bot.mnext.y;
+				bot_mnext_x	= cells.xOf(next);
+				bot_mnext_y	= cells.yOf(next);
 			}else
 			{
 				bot_mnext_x	= bot_mnext_y = -1;
 			}
-			mind	= new byte[bot.mind.length];
-			for(int i=0;i<bot.mind.length;i++)
-			{
-				mind[i] = bot.mind[i];
-			}
+			mind	= cells.genome(c);
 		}
 		public void save(DataOutputStream fileout) throws IOException
 		{

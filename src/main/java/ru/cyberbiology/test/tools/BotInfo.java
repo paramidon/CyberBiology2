@@ -1,6 +1,7 @@
 package ru.cyberbiology.test.tools;
 
 import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.prototype.gene.IBotGeneController;
 import ru.cyberbiology.test.view.AbstractView;
 
@@ -22,22 +23,29 @@ public record BotInfo(int x, int y, int alive, int health, int mineral, int dire
 	/** Снимок бота. Вызывать в потоке мира. */
 	public static BotInfo capture(Bot bot)
 	{
-		Bot prev = bot.mprev, next = bot.mnext;
-		return new BotInfo(bot.x, bot.y, bot.alive, bot.health, bot.mineral, bot.direction,
-			bot.c_red, bot.c_green, bot.c_blue,
-			AbstractView.botColor(bot.c_red, bot.c_green, bot.c_blue, bot.health, bot.mineral),
-			bot.adr,
-			prev == null ? -1 : prev.x, prev == null ? -1 : prev.y,
-			next == null ? -1 : next.x, next == null ? -1 : next.y,
-			bot.alive == Bot.LV_ALIVE ? decodeGenome(bot) : new String[0]);
+		return capture(bot.getWorld().getCells(), bot.cell());
+	}
+
+	/** Снимок бота в клетке c (клетка не пустая). Вызывать в потоке мира. */
+	public static BotInfo capture(Cells s, int c)
+	{
+		int prev = s.mprev[c], next = s.mnext[c];
+		int alive = s.alive[c];
+		return new BotInfo(s.xOf(c), s.yOf(c), alive, s.health[c], s.mineral[c], s.direction[c],
+			s.red[c], s.green[c], s.blue[c],
+			AbstractView.botColor(s.red[c], s.green[c], s.blue[c], s.health[c], s.mineral[c]),
+			s.adr[c],
+			prev < 0 ? -1 : s.xOf(prev), prev < 0 ? -1 : s.yOf(prev),
+			next < 0 ? -1 : s.xOf(next), next < 0 ? -1 : s.yOf(next),
+			alive == Bot.LV_ALIVE ? decodeGenome(s.genome(c)) : new String[0]);
 	}
 
 	/** Расшифровка всего генома: по строке на ячейку, см. {@link #describeCell} */
-	public static String[] decodeGenome(Bot bot)
+	public static String[] decodeGenome(byte[] genome)
 	{
 		String[] rows = new String[Bot.MIND_SIZE];
 		for (int i = 0; i < rows.length; i++)
-			rows[i] = describeCell(bot, i);
+			rows[i] = describeCell(genome, i);
 		return rows;
 	}
 
@@ -45,13 +53,13 @@ public record BotInfo(int x, int y, int alive, int health, int mineral, int dire
 	 * Строка для ячейки генома: «номер ячейки: значение  описание». Значение, для которого нет команды, -
 	 * безусловный переход: «переход +N» (адрес команды увеличивается на N).
 	 */
-	public static String describeCell(Bot bot, int index)
+	public static String describeCell(byte[] genome, int index)
 	{
-		int command = bot.mind[index];
+		int command = genome[index];
 		IBotGeneController controller = Bot.getGeneController(command);
 		String text;
 		if (controller != null)
-			text = controller.getDescription(bot, index).trim().replaceAll("\\s+", " ");
+			text = controller.getDescription(null, index).trim().replaceAll("\\s+", " ");
 		else if (command >= 0)
 			text = "переход +" + command;
 		else

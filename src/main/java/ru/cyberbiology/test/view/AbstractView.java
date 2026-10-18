@@ -9,6 +9,7 @@ import java.util.List;
 import javax.swing.JPanel;
 
 import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.World;
 import ru.cyberbiology.test.prototype.view.IView;
 import ru.cyberbiology.test.prototype.view.LegendEntry;
@@ -30,16 +31,16 @@ public abstract class AbstractView implements IView
 	private int current;
 
 	/**
-	 * Цвет живого бота (RGB)
+	 * Цвет живого бота в клетке c (RGB)
 	 */
-	protected abstract int aliveColor(Bot bot);
+	protected abstract int aliveColor(Cells cells, int c);
 
 	/**
 	 * Базовый цвет бота: зависит от его цвета, энергии и минералов
 	 */
-	protected static int botColor(Bot bot)
+	protected static int botColor(Cells s, int c)
 	{
-		return botColor(bot.c_red, bot.c_green, bot.c_blue, bot.health, bot.mineral);
+		return botColor(s.red[c], s.green[c], s.blue[c], s.health[c], s.mineral[c]);
 	}
 
 	/** Та же формула по отдельным числам: ее же использует легенда для образцов. */
@@ -111,27 +112,27 @@ public abstract class AbstractView implements IView
 
 		int population = 0;
 		int organic = 0;
-		Bot[][] matrix = world.matrix;
-		for (int x = 0; x < world.width; x++)
+		final Cells cells = world.cells;
+		final byte[] alive = cells.alive;
+		for (int y = 0, c = 0; y < cells.height; y++)
 		{
-			Bot[] column = matrix[x];
-			int px0 = x * World.BOTW;
-			for (int y = 0; y < world.height; y++)
+			int py0 = y * World.BOTH;
+			for (int x = 0; x < cells.width; x++, c++)
 			{
-				Bot bot = column[y];
-				int py0 = y * World.BOTH;
-				if (bot == null)
+				int px0 = x * World.BOTW;
+				int a = alive[c];
+				if (a == 0)
 				{
 					fillRect(px, w, h, px0, py0, World.BOTW, World.BOTH, WHITE);
-				} else if (bot.alive == 1 || bot.alive == 2)
+				} else if (a == Bot.LV_ORGANIC_HOLD || a == Bot.LV_ORGANIC_SINK)
 				{
 					fillRect(px, w, h, px0, py0, World.BOTW, World.BOTH, ORGANIC);
 					organic++;
-				} else if (bot.alive == 3)
+				} else if (a == Bot.LV_ALIVE)
 				{
 					// черная обводка слева/сверху, внутри цвет бота
 					fillRect(px, w, h, px0, py0, World.BOTW, World.BOTH, BLACK);
-					fillRect(px, w, h, px0 + 1, py0 + 1, World.BOTW - 1, World.BOTH - 1, aliveColor(bot));
+					fillRect(px, w, h, px0 + 1, py0 + 1, World.BOTW - 1, World.BOTH - 1, aliveColor(cells, c));
 					population++;
 				}
 			}

@@ -101,10 +101,9 @@ class DeterminismTest
 		// хеш пустого или вымершего мира ничего не доказывает
 		World world = run(SEED);
 		int alive = 0;
-		for (Bot[] column : world.matrix)
-			for (Bot b : column)
-				if (b != null && b.alive == Bot.LV_ALIVE)
-					alive++;
+		for (byte a : world.cells.alive)
+			if (a == Bot.LV_ALIVE)
+				alive++;
 		assertTrue(alive > 50, "живых ботов: " + alive);
 		assertEquals(GENERATIONS, world.generation);
 	}

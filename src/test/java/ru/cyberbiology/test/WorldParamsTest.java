@@ -27,9 +27,8 @@ class WorldParamsTest
 
 	private static Bot findOther(World world, Bot except)
 	{
-		for (Bot[] column : world.matrix)
-			for (Bot b : column)
-				if (b != null && b != except)
+		for (Bot b : world.bots())
+				if (!b.equals(except))
 					return b;
 		return null;
 	}
@@ -131,10 +130,10 @@ class WorldParamsTest
 		Bot b = GeneTest.put(low, 5, 0, 600, Bot.LV_ALIVE);
 		low.runHeadless(1);
 		// 600 + 11 = 611 > 500: деление за 100, пополам, затем -3
-		assertEquals((611 - 100) / 2 - 3, b.health);
+		assertEquals((611 - 100) / 2 - 3, b.getHealth());
 		Bot child = findOther(low, b);
 		assertNotNull(child);
-		assertEquals((611 - 100) / 2, child.health);
+		assertEquals((611 - 100) / 2, child.getHealth());
 	}
 
 	@Test
@@ -147,7 +146,7 @@ class WorldParamsTest
 		World world = newWorld(p);
 		Bot bot = GeneTest.put(world, 5, 80, 100, Bot.LV_ALIVE); // y=80: раньше солнца не было
 		world.runHeadless(1);
-		assertEquals(100 + 20 - 10, bot.health);
+		assertEquals(100 + 20 - 10, bot.getHealth());
 	}
 
 	@Test
@@ -163,9 +162,9 @@ class WorldParamsTest
 		Bot mid = GeneTest.put(world, 5, 30, 500, Bot.LV_ALIVE);   // только 1-я зона: +5
 		Bot low = GeneTest.put(world, 8, 90, 500, Bot.LV_ALIVE);   // все 3 зоны: +15, но предел 7
 		world.runHeadless(1);
-		assertEquals(0, high.mineral);
-		assertEquals(5, mid.mineral);
-		assertEquals(7, low.mineral);
+		assertEquals(0, high.getMineral());
+		assertEquals(5, mid.getMineral());
+		assertEquals(7, low.getMineral());
 	}
 
 	@Test
@@ -176,11 +175,11 @@ class WorldParamsTest
 		p.eatCost = 10;
 		World world = newWorld(p);
 		Bot bot = GeneTest.put(world, 5, 50, 500, Bot.LV_ALIVE);
-		bot.mind[0] = GeneTest.EAT_ABSOLUTE;
-		bot.mind[1] = 3;
+		bot.setGene(0, GeneTest.EAT_ABSOLUTE);
+		bot.setGene(1, 3);
 		GeneTest.put(world, 6, 50, 0, Bot.LV_ORGANIC_HOLD);
 		world.runHeadless(1);
-		assertEquals(500 - 10 + 250 - 3, bot.health);
+		assertEquals(500 - 10 + 250 - 3, bot.getHealth());
 	}
 
 	@Test
@@ -192,13 +191,12 @@ class WorldParamsTest
 		Bot parent = GeneTest.put(world, 5, 0, 1000, Bot.LV_ALIVE);
 		for (int i = 0; i < 20; i++)
 		{
-			parent.health = 1000;
+			parent.setHealth(1000);
 			world.runHeadless(1);
 		}
-		for (Bot[] column : world.matrix)
-			for (Bot b : column)
-				if (b != null && b.alive == Bot.LV_ALIVE)
-					assertTrue(java.util.Arrays.equals(parent.mind, b.mind));
+		for (Bot b : world.bots())
+				if (b != null && b.getAlive() == Bot.LV_ALIVE)
+					assertTrue(java.util.Arrays.equals(parent.getMind(), b.getMind()));
 	}
 
 	@Test
@@ -207,20 +205,20 @@ class WorldParamsTest
 		WorldParams p = WorldParams.defaults();
 		p.kinshipMaxDiff = 3;
 		World world = newWorld(p);
-		Bot a = new Bot(world);
-		Bot b = new Bot(world);
-		b.mind[1] = 5;
-		b.mind[20] = 5;
-		b.mind[40] = 5;
-		assertEquals(1, a.isRelative(a, b), "3 отличия при пороге 3 - родня");
-		b.mind[60] = 5;
-		assertEquals(0, a.isRelative(a, b), "4 отличия - уже нет");
+		Bot a = world.newBot(1, 0);
+		Bot b = world.newBot(2, 0);
+		b.setGene(1, 5);
+		b.setGene(20, 5);
+		b.setGene(40, 5);
+		assertEquals(1, a.isRelative(b), "3 отличия при пороге 3 - родня");
+		b.setGene(60, 5);
+		assertEquals(0, a.isRelative(b), "4 отличия - уже нет");
 		p.kinshipMaxDiff = 0;
 		world.setParams(p);
-		Bot c = new Bot(world);
-		assertEquals(1, a.isRelative(a, c));
-		c.mind[9] = 5;
-		assertEquals(0, a.isRelative(a, c));
+		Bot c = world.newBot(3, 0);
+		assertEquals(1, a.isRelative(c));
+		c.setGene(9, 5);
+		assertEquals(0, a.isRelative(c));
 	}
 
 	@Test
@@ -231,14 +229,14 @@ class WorldParamsTest
 		p.mineralToEnergyMax = 50;
 		World world = newWorld(p);
 		Bot bot = GeneTest.put(world, 5, 90, 100, Bot.LV_ALIVE);
-		bot.mineral = 80;
+		bot.setMineral(80);
 		world.getParams(); // без изменений
 		bot.mineral2Energy();
 		// 80 > 50: преобразуется 50 минералов по 6
-		assertEquals(100 + 300, bot.health);
-		assertEquals(30, bot.mineral);
+		assertEquals(100 + 300, bot.getHealth());
+		assertEquals(30, bot.getMineral());
 		bot.mineral2Energy(); // 30 <= 50: все оставшиеся
-		assertEquals(100 + 300 + 180, bot.health);
-		assertEquals(0, bot.mineral);
+		assertEquals(100 + 300 + 180, bot.getHealth());
+		assertEquals(0, bot.getMineral());
 	}
 }

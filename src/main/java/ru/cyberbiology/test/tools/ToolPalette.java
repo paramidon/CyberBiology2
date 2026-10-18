@@ -244,8 +244,8 @@ public final class ToolPalette implements ToolContext
 				SwingUtilities.invokeLater(() -> hint("Выберите живого бота инструментом «Осмотр»"));
 				return;
 			}
-			byte[] genome = bot.mind.clone();
-			String name = "бот (" + bot.x + ", " + bot.y + ")";
+			byte[] genome = bot.getMind();
+			String name = "бот (" + bot.getX() + ", " + bot.getY() + ")";
 			SwingUtilities.invokeLater(() ->
 			{
 				hint("");
