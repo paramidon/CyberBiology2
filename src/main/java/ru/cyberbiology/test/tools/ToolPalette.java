@@ -343,12 +343,12 @@ public final class ToolPalette implements ToolContext
 
 	private static int cellX(MouseEvent e)
 	{
-		return Math.floorDiv(e.getX(), World.BOTW);
+		return Math.floorDiv(e.getX(), World.cellSize());
 	}
 
 	private static int cellY(MouseEvent e)
 	{
-		return Math.floorDiv(e.getY(), World.BOTH);
+		return Math.floorDiv(e.getY(), World.cellSize());
 	}
 
 	private void onPress(MouseEvent e)
@@ -402,7 +402,7 @@ public final class ToolPalette implements ToolContext
 		if (cx < 0 && cy < 0)
 			return;
 		int half = brush.size() / 2 + 1;
-		mapPanel.repaint((cx - half) * World.BOTW, (cy - half) * World.BOTH, (2 * half + 1) * World.BOTW, (2 * half + 1) * World.BOTH);
+		mapPanel.repaint((cx - half) * World.cellSize(), (cy - half) * World.cellSize(), (2 * half + 1) * World.cellSize(), (2 * half + 1) * World.cellSize());
 	}
 
 	// ====================== рисование поверх карты ======================
@@ -421,14 +421,14 @@ public final class ToolPalette implements ToolContext
 			{
 				g.setColor(new Color(preview.getRed(), preview.getGreen(), preview.getBlue(), 110));
 				for (Cell c : brush.cells(hoverX, hoverY, world.width, world.height))
-					g.fillRect(c.x() * World.BOTW, c.y() * World.BOTH, World.BOTW, World.BOTH);
+					g.fillRect(c.x() * World.cellSize(), c.y() * World.cellSize(), World.cellSize(), World.cellSize());
 			}
 			int[] marked = inspector.markedCell();
 			if (marked != null && marked[0] < world.width && marked[1] < world.height)
 			{
 				g.setColor(new Color(255, 190, 0));
 				g.setStroke(new BasicStroke(2f));
-				g.drawRect(marked[0] * World.BOTW - 2, marked[1] * World.BOTH - 2, World.BOTW + 3, World.BOTH + 3);
+				g.drawRect(marked[0] * World.cellSize() - 2, marked[1] * World.cellSize() - 2, World.cellSize() + 3, World.cellSize() + 3);
 			}
 		} finally
 		{

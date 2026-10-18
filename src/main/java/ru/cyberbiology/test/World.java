@@ -37,8 +37,21 @@ public class World implements IWorld
 	PlaybackManager playback;
 	IRecordManager recorder;
 
-	public static final int BOTW = 4;
-	public static final int BOTH = 4;
+	/** Размер ячейки карты в пикселях: настройка отображения (не правило мира), {@link #MIN_CELL_SIZE}..{@link #MAX_CELL_SIZE} */
+	public static final int MIN_CELL_SIZE = 2;
+	public static final int MAX_CELL_SIZE = 6;
+	public static final int DEFAULT_CELL_SIZE = 3;
+	private static volatile int cellSize = DEFAULT_CELL_SIZE;
+
+	/** Размер ячейки в пикселях: рамка 1 px сверху и слева плюс заливка (при 2 px - сплошная заливка без рамки) */
+	public static int cellSize()
+	{
+		return cellSize;
+	}
+	public static void setCellSize(int size)
+	{
+		cellSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, size));
+	}
 
 	/** Базовая скорость («Стандартная», ×1), поколений в секунду. Остальные скорости - кратные ей. */
 	public static final double BASE_GPS = 60;

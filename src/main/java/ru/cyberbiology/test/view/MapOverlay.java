@@ -26,8 +26,6 @@ import ru.cyberbiology.test.WorldParams;
  */
 public class MapOverlay extends MouseAdapter
 {
-	private static final int BOTW = World.BOTW;
-	private static final int BOTH = World.BOTH;
 
 	private static final Color HOVER = new Color(0, 190, 255);
 	private static final Font LABEL_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 11);
@@ -91,7 +89,7 @@ public class MapOverlay extends MouseAdapter
 	@Override
 	public void mouseMoved(MouseEvent e)
 	{
-		updateHover(e.getX() / BOTW, e.getY() / BOTH);
+		updateHover(e.getX() / World.cellSize(), e.getY() / World.cellSize());
 	}
 
 	@Override
@@ -135,7 +133,7 @@ public class MapOverlay extends MouseAdapter
 	private void repaintCell(int cx, int cy)
 	{
 		if (cx >= 0)
-			panel.repaint(cx * BOTW - 2, cy * BOTH - 2, BOTW + 4, BOTH + 4);
+			panel.repaint(cx * World.cellSize() - 2, cy * World.cellSize() - 2, World.cellSize() + 4, World.cellSize() + 4);
 	}
 
 	// ---------------------- рисование ----------------------
@@ -156,7 +154,7 @@ public class MapOverlay extends MouseAdapter
 			{
 				g.setColor(HOVER);
 				g.setStroke(new BasicStroke(1f));
-				g.drawRect(hoverX * BOTW - 1, hoverY * BOTH - 1, BOTW + 1, BOTH + 1);
+				g.drawRect(hoverX * World.cellSize() - 1, hoverY * World.cellSize() - 1, World.cellSize() + 1, World.cellSize() + 1);
 			}
 		} finally
 		{
@@ -167,7 +165,7 @@ public class MapOverlay extends MouseAdapter
 	private void paintZones(Graphics2D g, World world)
 	{
 		int h = world.height;
-		int right = world.width * BOTW;
+		int right = world.width * World.cellSize();
 		g.setFont(LABEL_FONT);
 		FontMetrics fm = g.getFontMetrics();
 
@@ -179,8 +177,8 @@ public class MapOverlay extends MouseAdapter
 			if (tier > 0 && row == Zones.sunZeroRow(h, tier - 1, params)) continue; // совпала с предыдущей линией
 			String text = tier == 0 ? "Свет кончается (минералов < 100)"
 				: tier == 1 ? "Свет кончается (минералов ≥ 100)" : "Свет кончается (минералов ≥ 400)";
-			hLine(g, row * BOTH, right, sun, tier > 0);
-			label(g, fm, text, 4, row * BOTH - 3, sun, false, right);
+			hLine(g, row * World.cellSize(), right, sun, tier > 0);
+			label(g, fm, text, 4, row * World.cellSize() - 3, sun, false, right);
 		}
 		if (params.mineralGain <= 0)
 			return; // минералы не копятся - линий нет
@@ -189,12 +187,12 @@ public class MapOverlay extends MouseAdapter
 		{
 			int row = Zones.mineralRow(h, level, params);
 			if (row >= h) continue;
-			hLine(g, row * BOTH, right, mineral, level > 1);
-			label(g, fm, "Минералы +" + level * params.mineralGain + "/ход", 0, row * BOTH - 3, mineral, true, right);
+			hLine(g, row * World.cellSize(), right, mineral, level > 1);
+			label(g, fm, "Минералы +" + level * params.mineralGain + "/ход", 0, row * World.cellSize() - 3, mineral, true, right);
 		}
 	}
 
-	/** Тонкая полупрозрачная горизонтальная линия на границе строк (между строкой y/BOTH-1 и y/BOTH) */
+	/** Тонкая полупрозрачная горизонтальная линия на границе строк (между строкой y/World.cellSize()-1 и y/World.cellSize()) */
 	private static void hLine(Graphics2D g, int y, int right, Color color, boolean dashed)
 	{
 		g.setComposite(AlphaComposite.SrcOver);

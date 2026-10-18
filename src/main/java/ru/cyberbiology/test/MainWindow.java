@@ -32,6 +32,7 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
@@ -62,8 +63,6 @@ public class MainWindow extends JFrame implements IWindow
 
 	 public static MainWindow window;
 
-	public static final int BOTW	= World.BOTW;
-	public static final int BOTH	= World.BOTH;
 
     public World world;
 
@@ -124,6 +123,7 @@ public class MainWindow extends JFrame implements IWindow
     {
     	window	= this;
 		properties	= new ProjectProperties("properties.xml");
+		World.setCellSize(properties.getCellSize());
 
 
         setTitle("CyberBiologyTest 1.0.0");
@@ -301,6 +301,18 @@ public class MainWindow extends JFrame implements IWindow
         }
 
         ViewMenu.addSeparator();
+        JMenu cellSizeMenu = new JMenu("Размер ячейки");
+        ViewMenu.add(cellSizeMenu);
+        ButtonGroup cellSizeGroup = new ButtonGroup();
+        for(int size = World.MIN_CELL_SIZE; size <= World.MAX_CELL_SIZE; size++)
+        {
+        	final int sz = size;
+        	JRadioButtonMenuItem sizeItem = new JRadioButtonMenuItem(sz + " px", sz == World.cellSize());
+        	cellSizeGroup.add(sizeItem);
+        	cellSizeMenu.add(sizeItem);
+        	sizeItem.addActionListener(e -> setCellSize(sz));
+        }
+
         JMenuItem statsItem = new JMenuItem("Статистика…");
         ViewMenu.add(statsItem);
         statsItem.addActionListener(e -> showStatsWindow());
@@ -381,15 +393,24 @@ public class MainWindow extends JFrame implements IWindow
         	world.requestPaint();
     	}
     }
+    /** Смена размера ячейки: перерисовка сразу, размер мира меняется только при следующем «Новом мире» */
+    void setCellSize(int size)
+    {
+    	World.setCellSize(size);
+    	properties.setCellSize(World.cellSize());
+    	paintPanel.repaint();
+    	if(world!=null)
+    		world.requestPaint();
+    }
     /** Ширина мира в клетках, помещающегося в панель (рамка вокруг мира занимает 2 пикселя, иначе крайний столбец обрезается) */
     int panelWorldWidth()
     {
-    	return Math.max((paintPanel.getWidth()-2)/BOTW, 1);// Ширина доступной части экрана для рисования карты
+    	return Math.max((paintPanel.getWidth()-2)/World.cellSize(), 1);// Ширина доступной части экрана для рисования карты
     }
     /** Высота мира в клетках, помещающегося в панель */
     int panelWorldHeight()
     {
-    	return Math.max((paintPanel.getHeight()-2)/BOTH, 1);// Боты 4 пикселя
+    	return Math.max((paintPanel.getHeight()-2)/World.cellSize(), 1);// размер ячейки World.cellSize()
     }
     // ======================= жизненный цикл мира: новый мир, загрузка снимка =======================
     /** Пункты «Новый мир» и «Загрузить снимок в мир» в начало меню. */

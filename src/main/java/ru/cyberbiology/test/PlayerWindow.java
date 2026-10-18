@@ -47,8 +47,6 @@ public class PlayerWindow extends JFrame implements IWindow
 {
 	//public static PlayerWindow window;
 	
-	public static final int BOTW	= 4;
-	public static final int BOTH	= 4;
 	
     public World world;
 
@@ -225,9 +223,9 @@ public class PlayerWindow extends JFrame implements IWindow
         	Point p	= e.getPoint();
         	int x	= (int) p.getX();
         	int y	= (int) p.getY();
-        	// клетка (botX, botY) рисуется с пикселя (botX*BOTW, botY*BOTH), см. AbstractView
-        	int botX=x/BOTW;
-        	int botY=y/BOTH;
+        	// клетка (botX, botY) рисуется с пикселя (botX*World.cellSize(), botY*World.cellSize()), см. AbstractView
+        	int botX=x/World.cellSize();
+        	int botY=y/World.cellSize();
         	if(botX>=world.width || botY>=world.height) return;// клик вне мира
         	// T14: данные клетки копируются сразу (поток проигрывания заменяет мир каждый кадр)
         	ru.cyberbiology.test.Cells cells	= world.cells;
@@ -239,7 +237,7 @@ public class PlayerWindow extends JFrame implements IWindow
         		{
         			Graphics g	= buffer.getGraphics();
 	        		g.setColor(Color.MAGENTA);
-	        		g.fillRect(botX * BOTW, botY * BOTH, BOTW, BOTH);
+	        		g.fillRect(botX * World.cellSize(), botY * World.cellSize(), World.cellSize(), World.cellSize());
 //                    g.setColor(Color.BLACK);
   //                  g.drawRect(botX * 4, botY * 4, 4, 4);
 	                paintPanel.repaint();

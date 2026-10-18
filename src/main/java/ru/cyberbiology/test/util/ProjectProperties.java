@@ -27,6 +27,22 @@ public class ProjectProperties extends Properties
 	{
     	return this.getProperty("FileDirectory", "");// пусто - текущая директория
 	}
+	/** Размер ячейки карты в пикселях (настройка отображения) */
+	public int getCellSize()
+	{
+		try
+		{
+			return Integer.parseInt(this.getProperty("CellSize", "").trim());
+		}catch (NumberFormatException e)
+		{
+			return ru.cyberbiology.test.World.DEFAULT_CELL_SIZE;
+		}
+	}
+	public void setCellSize(int size)
+	{
+		this.setProperty("CellSize", Integer.toString(size));
+		this.save();
+	}
 	public void load()
 	{
 		try (FileInputStream in = new FileInputStream(this.fileName))// поток закрываем, иначе файл остается заблокированным
