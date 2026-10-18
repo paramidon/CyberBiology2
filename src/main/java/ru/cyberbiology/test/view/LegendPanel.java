@@ -148,7 +148,7 @@ public class LegendPanel extends JPanel
 
 		JPanel left = new JPanel(new BorderLayout());
 		left.setOpaque(false);
-		left.setPreferredSize(new Dimension(SCALE * World.BOTW + 6, 10));
+		left.setPreferredSize(new Dimension(SCALE * World.cellSize() + 6, 10));
 		left.add(sample, BorderLayout.NORTH);
 		row.add(left, BorderLayout.WEST);
 
@@ -186,14 +186,14 @@ public class LegendPanel extends JPanel
 		{
 			this.rgb = rgb;
 			this.outlined = outlined;
-			setPreferredSize(new Dimension(SCALE * World.BOTW + 2, SCALE * World.BOTH + 2));
+			setPreferredSize(new Dimension(SCALE * World.cellSize() + 2, SCALE * World.cellSize() + 2));
 		}
 
 		@Override
 		protected void paintComponent(Graphics g)
 		{
-			int w = SCALE * World.BOTW;
-			int h = SCALE * World.BOTH;
+			int w = SCALE * World.cellSize();
+			int h = SCALE * World.cellSize();
 			if (outlined)
 			{
 				// как в рендерере: черный квадрат, внутри (без верхней и левой полоски) цвет бота
@@ -221,7 +221,7 @@ public class LegendPanel extends JPanel
 		{
 			this.color = new Color(rgb);
 			this.dashed = dashed;
-			setPreferredSize(new Dimension(SCALE * World.BOTW + 2, 10));
+			setPreferredSize(new Dimension(SCALE * World.cellSize() + 2, 10));
 		}
 
 		@Override

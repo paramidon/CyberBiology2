@@ -57,6 +57,8 @@ public class Bench
 	public static void main(String[] args) throws Exception
 	{
 		System.setProperty("java.awt.headless", "true");
+		// размер ячейки (влияет только на стоимость отрисовки) берется из той же настройки, что и в окне; -DcellSize=N переопределяет
+		World.setCellSize(Integer.getInteger("cellSize", new ru.cyberbiology.test.util.ProjectProperties("properties.xml").getCellSize()));
 		if (args.length == 0)
 		{
 			usage();
@@ -216,7 +218,7 @@ public class Bench
 
 		ViewBasic view = new ViewBasic();
 		JPanel canvas = new JPanel();
-		canvas.setSize(first.width * World.BOTW + 2, first.height * World.BOTH + 2);
+		canvas.setSize(first.width * World.cellSize() + 2, first.height * World.cellSize() + 2);
 
 		if (warmup > 0)
 			timed(load(path, RUN_SEED), warmup, view, canvas); // прогрев JIT, результат не учитывается
@@ -276,7 +278,7 @@ public class Bench
 		World first = load(path, RUN_SEED);
 		ViewBasic view = new ViewBasic();
 		JPanel canvas = new JPanel();
-		canvas.setSize(first.width * World.BOTW + 2, first.height * World.BOTH + 2);
+		canvas.setSize(first.width * World.cellSize() + 2, first.height * World.cellSize() + 2);
 		WorldParams[] sets = { parseParams(paramsA), parseParams(paramsB) };
 		String[] names = { "A (" + paramsA + ")", "B (" + paramsB + ")" };
 		double[][] rates = new double[2][repeats];

@@ -62,7 +62,7 @@ The base package is `ru.cyberbiology.test`.
 | `Bot` | (T14) Lightweight handle to one bot (serial number + cell), `IBot` for `gene/*`; state constants and gene tables |
 | `BotData` | (T14) Plain bot record for snapshot/recording/dump files |
 | `gene/*` | One class per command, registered in `Bot.geneController[64]` |
-| `view/AbstractView`, `ViewBasic`, `ViewMultiCell` | Renderers: write pixels into a double-buffered `BufferedImage`. A cell is 4×4 px (`World.BOTW/BOTH`) |
+| `view/AbstractView`, `ViewBasic`, `ViewMultiCell` | Renderers: write pixels into a double-buffered `BufferedImage`. A cell is `World.cellSize()` px (default 3, setting 2..6; E22) |
 | `record/v0/*`, `PlayerWindow` | Recording to zipped frames, snapshot, playback window |
 
 ---

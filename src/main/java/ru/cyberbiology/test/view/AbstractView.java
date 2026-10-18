@@ -106,33 +106,39 @@ public abstract class AbstractView implements IView
 		Arrays.fill(px, canvas.getBackground().getRGB() & 0xFFFFFF);
 
 		// рамка вокруг мира
-		int fw = Math.min(world.width * World.BOTW + 2, w);
-		int fh = Math.min(world.height * World.BOTH + 2, h);
+		int fw = Math.min(world.width * World.cellSize() + 2, w);
+		int fh = Math.min(world.height * World.cellSize() + 2, h);
 		fillRect(px, w, h, 0, 0, fw, fh, BLACK);
 
 		int population = 0;
 		int organic = 0;
 		final Cells cells = world.cells;
 		final byte[] alive = cells.alive;
+		final int cs = World.cellSize();
+		final boolean border = cs >= 3;// при 2 px рамки нет, иначе цвет бота почти не виден
 		for (int y = 0, c = 0; y < cells.height; y++)
 		{
-			int py0 = y * World.BOTH;
+			int py0 = y * cs;
 			for (int x = 0; x < cells.width; x++, c++)
 			{
-				int px0 = x * World.BOTW;
+				int px0 = x * cs;
 				int a = alive[c];
 				if (a == 0)
 				{
-					fillRect(px, w, h, px0, py0, World.BOTW, World.BOTH, WHITE);
+					fillRect(px, w, h, px0, py0, cs, cs, WHITE);
 				} else if (a == Bot.LV_ORGANIC_HOLD || a == Bot.LV_ORGANIC_SINK)
 				{
-					fillRect(px, w, h, px0, py0, World.BOTW, World.BOTH, ORGANIC);
+					fillRect(px, w, h, px0, py0, cs, cs, ORGANIC);
 					organic++;
 				} else if (a == Bot.LV_ALIVE)
 				{
 					// черная обводка слева/сверху, внутри цвет бота
-					fillRect(px, w, h, px0, py0, World.BOTW, World.BOTH, BLACK);
-					fillRect(px, w, h, px0 + 1, py0 + 1, World.BOTW - 1, World.BOTH - 1, aliveColor(cells, c));
+					if (border)
+					{
+						fillRect(px, w, h, px0, py0, cs, cs, BLACK);
+						fillRect(px, w, h, px0 + 1, py0 + 1, cs - 1, cs - 1, aliveColor(cells, c));
+					} else
+						fillRect(px, w, h, px0, py0, cs, cs, aliveColor(cells, c));
 					population++;
 				}
 			}
