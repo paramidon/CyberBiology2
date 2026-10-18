@@ -1,8 +1,10 @@
 package ru.cyberbiology.test.prototype;
 
+import java.util.Collection;
 import java.util.SplittableRandom;
 
-import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.BotData;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.util.ProjectProperties;
 
 public interface IWorld
@@ -14,7 +16,8 @@ public interface IWorld
 
 	public void setSize(int width, int height);
 
-	public void setBot(Bot bot);
+	/** Раскладывает ботов по клеткам и восстанавливает связи многоклеточных */
+	public void setBots(Collection<BotData> bots);
 
 	public void paint();
 
@@ -24,9 +27,8 @@ public interface IWorld
 	/** Сообщить об ошибке пользователю (окно показывает диалог, без окна - только stderr). Любой поток. */
 	public void reportError(String message);
 
-	public Bot[][] getWorldArray();
-
-	public void restoreLinks();
+	/** Клетки мира (плоские массивы) */
+	public Cells getCells();
 
 	/** генератор случайных чисел мира (с зерном) */
 	public SplittableRandom getRandom();

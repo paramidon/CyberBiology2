@@ -3,6 +3,7 @@ package ru.cyberbiology.test.tools;
 import java.util.Collection;
 
 import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.World;
 import ru.cyberbiology.test.tools.Brush.Cell;
 
@@ -27,7 +28,7 @@ public final class WorldEdits
 		return x >= 0 && y >= 0 && x < world.width && y < world.height;
 	}
 
-	/** Ластик: убирает бота или органику; многоклеточные связи чистит {@code Bot.deleteBot}. Возвращает число убранных. */
+	/** Ластик: убирает бота или органику; многоклеточные связи чистит {@code Cells.deleteBot}. Возвращает число убранных. */
 	public static int erase(World world, Collection<Cell> cells)
 	{
 		int count = 0;
@@ -41,10 +42,11 @@ public final class WorldEdits
 	{
 		if (!inside(world, x, y))
 			return false;
-		Bot bot = world.matrix[x][y];
-		if (bot == null)
+		Cells s = world.cells;
+		int c = s.index(x, y);
+		if (s.isEmpty(c))
 			return false;
-		bot.deleteBot(bot);
+		s.deleteBot(c);
 		return true;
 	}
 
@@ -60,15 +62,13 @@ public final class WorldEdits
 
 	public static boolean placeOrganic(World world, int x, int y)
 	{
-		if (!inside(world, x, y) || world.matrix[x][y] != null)
+		if (!inside(world, x, y) || !world.cells.isEmpty(world.cells.index(x, y)))
 			return false;
-		Bot organic = new Bot(world);
-		organic.x = x;
-		organic.y = y;
-		organic.alive = Bot.LV_ORGANIC_SINK;
-		organic.health = 0;
-		world.setBot(organic);
-		world.organicBorn(organic);
+		Cells s = world.cells;
+		int c = s.spawn(x, y);
+		s.alive[c] = Bot.LV_ORGANIC_SINK;
+		s.health[c] = 0;
+		world.organicBorn(c);
 		return true;
 	}
 
@@ -81,7 +81,7 @@ public final class WorldEdits
 		int count = 0;
 		for (Cell c : cells)
 		{
-			if (!inside(world, c.x(), c.y()) || world.matrix[c.x()][c.y()] != null)
+			if (!inside(world, c.x(), c.y()) || !world.cells.isEmpty(world.cells.index(c.x(), c.y())))
 				continue;
 			byte[] genome = preset.create(world.getRandom());
 			if (genome != null && placeBot(world, c.x(), c.y(), genome) != null)
@@ -97,25 +97,24 @@ public final class WorldEdits
 	 */
 	public static Bot placeBot(World world, int x, int y, byte[] genome)
 	{
-		if (!inside(world, x, y) || world.matrix[x][y] != null)
+		if (!inside(world, x, y) || !world.cells.isEmpty(world.cells.index(x, y)))
 			return null;
 		if (genome == null || genome.length != Bot.MIND_SIZE)
 			throw new IllegalArgumentException("Геном должен быть из " + Bot.MIND_SIZE + " байт");
-		Bot bot = new Bot(world);
-		bot.x = x;
-		bot.y = y;
-		bot.adr = 0;
-		bot.health = PLACED_BOT_HEALTH;
-		bot.mineral = 0;
-		bot.alive = Bot.LV_ALIVE;
-		bot.c_red = PLACED_BOT_COLOR;
-		bot.c_green = PLACED_BOT_COLOR;
-		bot.c_blue = PLACED_BOT_COLOR;
-		bot.direction = world.getRandom().nextInt(8);
+		Cells s = world.cells;
+		int direction = world.getRandom().nextInt(8);
+		int c = s.spawn(x, y);
+		s.adr[c] = 0;
+		s.health[c] = PLACED_BOT_HEALTH;
+		s.mineral[c] = 0;
+		s.alive[c] = Bot.LV_ALIVE;
+		s.red[c] = PLACED_BOT_COLOR;
+		s.green[c] = PLACED_BOT_COLOR;
+		s.blue[c] = PLACED_BOT_COLOR;
+		s.direction[c] = (byte) direction;
 		for (int i = 0; i < Bot.MIND_SIZE; i++)
-			bot.mind[i] = (byte) Math.floorMod((int) genome[i], Bot.MIND_SIZE);
-		world.setBot(bot);
-		return bot;
+			s.mind[c * Bot.MIND_SIZE + i] = (byte) Math.floorMod((int) genome[i], Bot.MIND_SIZE);
+		return world.getBot(x, y);
 	}
 
 	/**
@@ -127,10 +126,9 @@ public final class WorldEdits
 	{
 		if (genome == null || genome.length != Bot.MIND_SIZE)
 			throw new IllegalArgumentException("Геном должен быть из " + Bot.MIND_SIZE + " байт");
-		if (bot == null || bot.alive != Bot.LV_ALIVE || !inside(world, bot.x, bot.y) || world.matrix[bot.x][bot.y] != bot)
+		if (bot == null || !bot.isAlive())
 			return false;
-		byte[] g = GenomeText.normalized(genome);
-		System.arraycopy(g, 0, bot.mind, 0, Bot.MIND_SIZE);
+		bot.setMind(GenomeText.normalized(genome));
 		return true;
 	}
 
@@ -139,9 +137,10 @@ public final class WorldEdits
 	{
 		if (!inside(world, x, y))
 			return null;
-		Bot bot = world.matrix[x][y];
-		if (bot == null || bot.alive != Bot.LV_ALIVE)
+		Cells s = world.cells;
+		int c = s.index(x, y);
+		if (s.alive[c] != Bot.LV_ALIVE)
 			return null;
-		return bot.mind.clone();
+		return s.genome(c);
 	}
 }

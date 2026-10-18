@@ -1,10 +1,10 @@
 package ru.cyberbiology.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -44,16 +44,16 @@ class OrganicTest
 		World world = newWorld(null);
 		Bot organic = GeneTest.put(world, 5, FLOOR - 2, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(1);
-		assertEquals(FLOOR - 1, organic.y);
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive, "ещё падает");
+		assertEquals(FLOOR - 1, organic.getY());
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive(), "ещё падает");
 		world.runHeadless(1);
-		assertEquals(FLOOR, organic.y);
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive, "дошла до дна, но упёрлась только при следующей попытке");
+		assertEquals(FLOOR, organic.getY());
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive(), "дошла до дна, но упёрлась только при следующей попытке");
 		world.runHeadless(1);
-		assertEquals(Bot.LV_ORGANIC_HOLD, organic.alive);
+		assertEquals(Bot.LV_ORGANIC_HOLD, organic.getAlive());
 		world.runHeadless(5);
-		assertEquals(Bot.LV_ORGANIC_HOLD, organic.alive);
-		assertSame(organic, world.matrix[5][FLOOR]);
+		assertEquals(Bot.LV_ORGANIC_HOLD, organic.getAlive());
+		assertEquals(organic, world.getBot(5, FLOOR));
 	}
 
 	@Test
@@ -64,7 +64,7 @@ class OrganicTest
 		World world = newWorld(p);
 		Bot organic = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(3);
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive);
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive());
 	}
 
 	@Test
@@ -74,8 +74,8 @@ class OrganicTest
 		Bot bottom = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
 		Bot top = GeneTest.put(world, 5, FLOOR - 1, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(2);
-		assertEquals(Bot.LV_ORGANIC_HOLD, bottom.alive);
-		assertEquals(Bot.LV_ORGANIC_HOLD, top.alive);
+		assertEquals(Bot.LV_ORGANIC_HOLD, bottom.getAlive());
+		assertEquals(Bot.LV_ORGANIC_HOLD, top.getAlive());
 	}
 
 	@Test
@@ -85,13 +85,13 @@ class OrganicTest
 		Bot blocker = GeneTest.put(world, 5, 51, 500, Bot.LV_ALIVE);
 		Bot organic = GeneTest.put(world, 5, 50, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(1);
-		assertEquals(Bot.LV_ORGANIC_HOLD, organic.alive);
+		assertEquals(Bot.LV_ORGANIC_HOLD, organic.getAlive());
 
 		WorldEdits.erase(world, 5, 51); // инструмент "Ластик" (T6) освобождает клетку
-		assertNull(world.matrix[5][51]);
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive);
+		assertNull(world.getBot(5, 51));
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive());
 		world.runHeadless(1);
-		assertEquals(51, organic.y);
+		assertEquals(51, organic.getY());
 	}
 
 	@Test
@@ -101,12 +101,12 @@ class OrganicTest
 		Bot blocker = GeneTest.put(world, 5, 51, 500, Bot.LV_ALIVE);
 		Bot organic = GeneTest.put(world, 5, 50, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(1);
-		assertEquals(Bot.LV_ORGANIC_HOLD, organic.alive);
+		assertEquals(Bot.LV_ORGANIC_HOLD, organic.getAlive());
 
-		blocker.moveBot(blocker, 6, 51); // шаг в сторону
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive);
+		blocker.move(3, 1); // шаг в сторону (абсолютное направление 3 - вправо)
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive());
 		world.runHeadless(1);
-		assertEquals(51, organic.y);
+		assertEquals(51, organic.getY());
 	}
 
 	@Test
@@ -114,15 +114,15 @@ class OrganicTest
 	{
 		World world = newWorld(null);
 		Bot eater = GeneTest.put(world, 4, 51, 500, Bot.LV_ALIVE); // слева-снизу от верхней органики
-		eater.mind[0] = GeneTest.EAT_ABSOLUTE;
-		eater.mind[1] = 3; // вправо: съесть нижнюю органику
+		eater.setGene(0, GeneTest.EAT_ABSOLUTE);
+		eater.setGene(1, 3); // вправо: съесть нижнюю органику
 		GeneTest.put(world, 5, 51, 0, Bot.LV_ORGANIC_HOLD);
 		Bot above = GeneTest.put(world, 5, 50, 0, Bot.LV_ORGANIC_HOLD);
 		world.runHeadless(1);
-		assertNull(world.matrix[5][51], "нижняя органика съедена");
-		assertEquals(Bot.LV_ORGANIC_SINK, above.alive, "верхняя проснулась");
+		assertNull(world.getBot(5, 51), "нижняя органика съедена");
+		assertEquals(Bot.LV_ORGANIC_SINK, above.getAlive(), "верхняя проснулась");
 		world.runHeadless(1);
-		assertEquals(51, above.y);
+		assertEquals(51, above.getY());
 	}
 
 	@Test
@@ -140,11 +140,11 @@ class OrganicTest
 			world.runHeadless(5);
 			WorldEdits.erase(world, 5, FLOOR);
 			world.runHeadless(1);
-			assertEquals(FLOOR, b.y, "hold=" + hold);
-			assertEquals(FLOOR - 2, c.y, "hold=" + hold);
+			assertEquals(FLOOR, b.getY(), "hold=" + hold);
+			assertEquals(FLOOR - 2, c.getY(), "hold=" + hold);
 			world.runHeadless(1);
-			assertEquals(FLOOR, b.y, "hold=" + hold);
-			assertEquals(FLOOR - 1, c.y, "hold=" + hold);
+			assertEquals(FLOOR, b.getY(), "hold=" + hold);
+			assertEquals(FLOOR - 1, c.getY(), "hold=" + hold);
 			assertNotNull(a);
 		}
 	}
@@ -155,13 +155,13 @@ class OrganicTest
 		World world = newWorld(null);
 		Bot organic = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(2);
-		assertEquals(Bot.LV_ORGANIC_HOLD, organic.alive);
+		assertEquals(Bot.LV_ORGANIC_HOLD, organic.getAlive());
 
 		WorldParams p = params();
 		p.organicHold = false;
 		world.setParams(p);
 		world.runHeadless(1);
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive);
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive());
 	}
 
 	@Test
@@ -171,10 +171,10 @@ class OrganicTest
 		Bot organic = GeneTest.put(world, 5, 10, 0, Bot.LV_ORGANIC_HOLD); // как в старом снимке: лежит над пустотой
 		Bot alive = GeneTest.put(world, 6, 10, 100, Bot.LV_ALIVE);
 		world.wakeAllOrganic();
-		assertEquals(Bot.LV_ORGANIC_SINK, organic.alive);
-		assertEquals(Bot.LV_ALIVE, alive.alive);
+		assertEquals(Bot.LV_ORGANIC_SINK, organic.getAlive());
+		assertEquals(Bot.LV_ALIVE, alive.getAlive());
 		world.runHeadless(1);
-		assertEquals(11, organic.y);
+		assertEquals(11, organic.getY());
 	}
 
 	/** Главная проверка: HOLD ничего не меняет в ходе мира (хеш тот же), но лежащая органика действительно есть. */
@@ -200,9 +200,8 @@ class OrganicTest
 	private static int count(World world, int alive)
 	{
 		int n = 0;
-		for (Bot[] column : world.matrix)
-			for (Bot b : column)
-				if (b != null && b.alive == alive)
+		for (Bot b : world.bots())
+				if (b != null && b.getAlive() == alive)
 					n++;
 		return n;
 	}
@@ -215,7 +214,7 @@ class OrganicTest
 		World world = newWorld(null);
 		Bot organic = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(2000);
-		assertSame(organic, world.matrix[5][FLOOR]);
+		assertEquals(organic, world.getBot(5, FLOOR));
 	}
 
 	@Test
@@ -225,14 +224,14 @@ class OrganicTest
 		p.organicLifetime = 10;
 		World world = newWorld(p);
 		Bot organic = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
-		organic.mineral = 500;
+		organic.setMineral(500);
 		WorldEdits.placeOrganic(world, 7, FLOOR); // правка мира: отсчёт срока у неё тоже идёт
 		world.runHeadless(10);
-		assertSame(organic, world.matrix[5][FLOOR], "срок ещё не вышел");
-		assertNotNull(world.matrix[7][FLOOR]);
+		assertEquals(organic, world.getBot(5, FLOOR), "срок ещё не вышел");
+		assertNotNull(world.getBot(7, FLOOR));
 		world.runHeadless(1);
-		assertNull(world.matrix[5][FLOOR], "срок вышел");
-		assertNull(world.matrix[7][FLOOR]);
+		assertNull(world.getBot(5, FLOOR), "срок вышел");
+		assertNull(world.getBot(7, FLOOR));
 	}
 
 	@Test
@@ -245,13 +244,13 @@ class OrganicTest
 		Bot bottom = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(5); // нижняя начала отсчёт срока при первом обходе
 		Bot top = GeneTest.put(world, 5, FLOOR - 3, 0, Bot.LV_ORGANIC_SINK);
-		top.organicSince = world.generation; // как у любой органики, появившейся в ходе игры
+		top.setOrganicSince(world.generation); // как у любой органики, появившейся в ходе игры
 		world.runHeadless(5);
-		assertEquals(FLOOR - 1, top.y, "верхняя легла на нижнюю");
-		assertEquals(Bot.LV_ORGANIC_HOLD, top.alive);
+		assertEquals(FLOOR - 1, top.getY(), "верхняя легла на нижнюю");
+		assertEquals(Bot.LV_ORGANIC_HOLD, top.getAlive());
 		world.runHeadless(1); // срок нижней вышел в начале этого поколения: верхняя проснулась и сразу опустилась
-		assertNotEquals(bottom, world.matrix[5][FLOOR]);
-		assertSame(top, world.matrix[5][FLOOR], "верхняя проснулась и опустилась на дно");
+		assertNotEquals(bottom, world.getBot(5, FLOOR));
+		assertEquals(top, world.getBot(5, FLOOR), "верхняя проснулась и опустилась на дно");
 	}
 
 	@Test
@@ -262,11 +261,11 @@ class OrganicTest
 		World world = newWorld(p);
 		Bot bot = GeneTest.put(world, 5, FLOOR, 3, Bot.LV_ALIVE); // 3 - 3 за ход = смерть
 		world.runHeadless(1);
-		assertEquals(Bot.LV_ORGANIC_SINK, bot.alive);
+		assertEquals(Bot.LV_ORGANIC_SINK, bot.getAlive());
 		world.runHeadless(4); // умер в поколении 0: срок 5 поколений вышел в начале поколения 5
-		assertSame(bot, world.matrix[5][FLOOR]);
+		assertEquals(bot, world.getBot(5, FLOOR));
 		world.runHeadless(1);
-		assertNull(world.matrix[5][FLOOR]);
+		assertNull(world.getBot(5, FLOOR));
 	}
 
 	@Test
@@ -275,14 +274,14 @@ class OrganicTest
 		World world = newWorld(null);
 		Bot organic = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK);
 		world.runHeadless(50);
-		assertSame(organic, world.matrix[5][FLOOR]);
+		assertEquals(organic, world.getBot(5, FLOOR));
 		WorldParams p = params();
 		p.organicLifetime = 20;
 		world.setParams(p);
 		world.runHeadless(20);
-		assertSame(organic, world.matrix[5][FLOOR]);
+		assertEquals(organic, world.getBot(5, FLOOR));
 		world.runHeadless(1);
-		assertNull(world.matrix[5][FLOOR]);
+		assertNull(world.getBot(5, FLOOR));
 	}
 
 	@Test
@@ -295,7 +294,7 @@ class OrganicTest
 		world.runHeadless(5);
 		world.setParams(params());
 		world.runHeadless(100);
-		assertSame(organic, world.matrix[5][FLOOR]);
+		assertEquals(organic, world.getBot(5, FLOOR));
 	}
 
 	@Test
@@ -308,9 +307,9 @@ class OrganicTest
 		world.runHeadless(2);
 		WorldEdits.erase(world, 5, FLOOR);
 		Bot newer = GeneTest.put(world, 5, FLOOR, 0, Bot.LV_ORGANIC_SINK); // другая органика на том же месте
-		newer.organicSince = world.generation;
+		newer.setOrganicSince(world.generation);
 		world.runHeadless(9); // срок первой (10) вышел бы, но её уже нет
-		assertSame(newer, world.matrix[5][FLOOR]);
+		assertEquals(newer, world.getBot(5, FLOOR));
 		assertNotNull(organic);
 	}
 
@@ -322,7 +321,7 @@ class OrganicTest
 		World world = newWorld(p);
 		Bot alive = GeneTest.put(world, 5, 0, 500, Bot.LV_ALIVE);
 		world.runHeadless(50);
-		assertSame(alive, world.matrix[5][0]);
+		assertEquals(alive, world.getBot(5, 0));
 	}
 
 	// ---------------------- порядок обхода ----------------------
@@ -335,11 +334,11 @@ class OrganicTest
 		World world = newWorld(p);
 		world.generation = startGeneration;
 		Bot left = GeneTest.put(world, 4, 50, 500, Bot.LV_ALIVE);
-		left.mind[0] = GeneTest.EAT_ABSOLUTE;
-		left.mind[1] = 3; // вправо
+		left.setGene(0, GeneTest.EAT_ABSOLUTE);
+		left.setGene(1, 3); // вправо
 		Bot right = GeneTest.put(world, 6, 50, 500, Bot.LV_ALIVE);
-		right.mind[0] = GeneTest.EAT_ABSOLUTE;
-		right.mind[1] = 7; // влево
+		right.setGene(0, GeneTest.EAT_ABSOLUTE);
+		right.setGene(1, 7); // влево
 		GeneTest.put(world, 5, 50, 0, Bot.LV_ORGANIC_HOLD);
 		world.runHeadless(1);
 		return new Bot[] { left, right };
@@ -351,7 +350,7 @@ class OrganicTest
 		for (int gen = 0; gen < 4; gen++)
 		{
 			Bot[] r = race(false, gen);
-			assertTrue(r[0].health > r[1].health, "поколение " + gen + ": первым ходит левый");
+			assertTrue(r[0].getHealth() > r[1].getHealth(), "поколение " + gen + ": первым ходит левый");
 		}
 	}
 
@@ -359,9 +358,9 @@ class OrganicTest
 	void alternatingScanOrderFlipsEveryOtherGeneration()
 	{
 		Bot[] even = race(true, 0);
-		assertTrue(even[0].health > even[1].health, "чётное поколение: слева направо");
+		assertTrue(even[0].getHealth() > even[1].getHealth(), "чётное поколение: слева направо");
 		Bot[] odd = race(true, 1);
-		assertTrue(odd[1].health > odd[0].health, "нечётное поколение: справа налево");
+		assertTrue(odd[1].getHealth() > odd[0].getHealth(), "нечётное поколение: справа налево");
 	}
 
 	@Test
@@ -391,7 +390,7 @@ class OrganicTest
 	void everyOccupiedCellIsWrittenToTheFrame()
 	{
 		World world = newWorld(null);
-		java.util.List<Bot> written = new java.util.ArrayList<>();
+		java.util.List<Integer> written = new java.util.ArrayList<>(); // клетки
 		world.recorder = (ru.cyberbiology.test.prototype.record.IRecordManager) java.lang.reflect.Proxy.newProxyInstance(
 				getClass().getClassLoader(), new Class<?>[] { ru.cyberbiology.test.prototype.record.IRecordManager.class },
 				(proxy, method, args) -> {
@@ -400,7 +399,7 @@ class OrganicTest
 						case "isRecording":
 							return true;
 						case "writeBot":
-							written.add((Bot) args[0]);
+							written.add((Integer) args[1]);
 							return null;
 						default:
 							return method.getReturnType() == boolean.class ? (Object) false
@@ -410,13 +409,14 @@ class OrganicTest
 		GeneTest.put(world, 2, FLOOR, 0, Bot.LV_ORGANIC_HOLD); // лежит
 		GeneTest.put(world, 3, 40, 0, Bot.LV_ORGANIC_SINK); // падает вниз
 		Bot walker = GeneTest.put(world, 5, 40, 500, Bot.LV_ALIVE);
-		walker.mind[0] = 27; // шаг в абсолютном направлении
-		walker.mind[1] = 3; // вправо (по ходу обхода)
+		walker.setGene(0, 27); // шаг в абсолютном направлении
+		walker.setGene(1, 3); // вправо (по ходу обхода)
 		world.runHeadless(1);
 		assertEquals(3, written.size(), "записано: " + written.size());
 		assertEquals(3, new java.util.HashSet<>(written).size());
-		for (Bot b : written)
-			assertSame(b, world.matrix[b.x][b.y]);
+		for (int c : written)
+			assertFalse(world.cells.isEmpty(c), "записана пустая клетка " + c);
+		assertTrue(written.contains(world.cells.index(6, 40)), "шагнувший вправо записан в новой клетке");
 	}
 
 	// ---------------------- параметры ----------------------

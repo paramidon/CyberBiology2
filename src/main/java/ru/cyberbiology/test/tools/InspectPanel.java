@@ -129,7 +129,7 @@ public final class InspectPanel extends JPanel
 	/** Выбранный живой бот или {@code null}. Только для потока мира. */
 	Bot trackedLiveBot()
 	{
-		return tracked != null && tracked.alive == Bot.LV_ALIVE ? tracked : null;
+		return tracked != null && tracked.isAlive() ? tracked : null;
 	}
 
 	// ====================== вызывается в EDT ======================
@@ -142,7 +142,7 @@ public final class InspectPanel extends JPanel
 			cellX = x;
 			cellY = y;
 			lost = false;
-			tracked = WorldEdits.inside(w, x, y) ? w.matrix[x][y] : null;
+			tracked = WorldEdits.inside(w, x, y) ? w.getBot(x, y) : null;
 			publish(w);
 		});
 	}
@@ -169,10 +169,11 @@ public final class InspectPanel extends JPanel
 			return;
 		if (tracked != null)
 		{
-			if (WorldEdits.inside(world, tracked.x, tracked.y) && world.matrix[tracked.x][tracked.y] == tracked)
+			int c = tracked.cell(); // бот мог сместиться: ссылка находит его по уникальному номеру
+			if (c >= 0)
 			{
-				cellX = tracked.x;
-				cellY = tracked.y;
+				cellX = world.cells.xOf(c);
+				cellY = world.cells.yOf(c);
 			} else
 			{
 				tracked = null;
@@ -180,7 +181,7 @@ public final class InspectPanel extends JPanel
 			}
 		} else if (!lost)
 		{
-			tracked = WorldEdits.inside(world, cellX, cellY) ? world.matrix[cellX][cellY] : null;
+			tracked = WorldEdits.inside(world, cellX, cellY) ? world.getBot(cellX, cellY) : null;
 		}
 		publish(world);
 	}

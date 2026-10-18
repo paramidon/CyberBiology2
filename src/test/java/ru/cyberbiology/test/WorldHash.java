@@ -17,27 +17,29 @@ final class WorldHash
 	static long of(World world)
 	{
 		long h = 0xcbf29ce484222325L;
+		Cells s = world.cells;
 		for (int y = 0; y < world.height; y++)
 		{
 			for (int x = 0; x < world.width; x++)
 			{
-				Bot b = world.matrix[x][y];
-				if (b == null)
+				int c = s.index(x, y);
+				int alive = s.alive[c];
+				if (alive == 0)
 					continue;
 				h = mix(h, x);
 				h = mix(h, y);
 				// лежащая органика (T8) хешируется как тонущая: это лишь признак "можно не обсчитывать", на ход мира он не влияет
-				h = mix(h, b.alive == Bot.LV_ORGANIC_HOLD ? Bot.LV_ORGANIC_SINK : b.alive);
-				h = mix(h, b.health);
-				h = mix(h, b.mineral);
-				h = mix(h, b.adr);
-				h = mix(h, b.direction);
-				h = mix(h, b.c_red);
-				h = mix(h, b.c_green);
-				h = mix(h, b.c_blue);
-				h = mix(h, (b.mprev != null ? 1 : 0) | (b.mnext != null ? 2 : 0));
-				for (byte g : b.mind)
-					h = mix(h, g);
+				h = mix(h, alive == Bot.LV_ORGANIC_HOLD ? Bot.LV_ORGANIC_SINK : alive);
+				h = mix(h, s.health[c]);
+				h = mix(h, s.mineral[c]);
+				h = mix(h, s.adr[c]);
+				h = mix(h, s.direction[c]);
+				h = mix(h, s.red[c]);
+				h = mix(h, s.green[c]);
+				h = mix(h, s.blue[c]);
+				h = mix(h, (s.mprev[c] >= 0 ? 1 : 0) | (s.mnext[c] >= 0 ? 2 : 0));
+				for (int i = 0; i < Bot.MIND_SIZE; i++)
+					h = mix(h, s.mind[c * Bot.MIND_SIZE + i]);
 			}
 		}
 		return h;

@@ -3,7 +3,7 @@ package ru.cyberbiology.test.view;
 import java.util.ArrayList;
 import java.util.List;
 
-import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.prototype.view.LegendEntry;
 
 public class ViewBasic extends AbstractView
@@ -27,8 +27,8 @@ public class ViewBasic extends AbstractView
 		return legend;
 	}
 	@Override
-	protected int aliveColor(Bot bot)
+	protected int aliveColor(Cells cells, int c)
 	{
-		return botColor(bot);
+		return botColor(cells, c);
 	}
 }

@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.zip.ZipInputStream;
 
 import ru.cyberbiology.test.Bot;
-import ru.cyberbiology.test.World;
+import ru.cyberbiology.test.BotData;
 
 /**
  * Общий читатель формата записи/снимка (v0): им пользуются и проигрыватель ({@link PlaybackManager}),
@@ -30,7 +30,7 @@ public final class SnapshotReader
 	}
 
 	/** Прочитанный снимок: размеры и боты (еще не помещенные ни в какой мир). */
-	public record Snapshot(int width, int height, List<Bot> bots)
+	public record Snapshot(int width, int height, List<BotData> bots)
 	{
 	}
 
@@ -54,16 +54,16 @@ public final class SnapshotReader
 	 * @return боты кадра или {@code null}, если это маркер конца (длина 0)
 	 * @throws IOException файл оборван или поврежден (бот вне мира и т.п.)
 	 */
-	public static List<Bot> readFrame(DataInputStream in, World owner, int width, int height) throws IOException
+	public static List<BotData> readFrame(DataInputStream in, int width, int height) throws IOException
 	{
 		int frameLength = in.readInt();
 		if (frameLength == 0)
 			return null;
-		List<Bot> bots = new ArrayList<>();
+		List<BotData> bots = new ArrayList<>();
 		int i = 0;
 		while (i < frameLength)
 		{
-			Bot bot = new Bot(owner);
+			BotData bot = new BotData();
 			bot.adr = in.readByte();
 			bot.x = in.readInt();
 			bot.y = in.readInt();
@@ -91,7 +91,7 @@ public final class SnapshotReader
 	}
 
 	/** Бот и его ссылки на соседей по цепочке должны лежать внутри мира (-1 = нет ссылки). */
-	private static void checkBot(Bot bot, int width, int height) throws IOException
+	private static void checkBot(BotData bot, int width, int height) throws IOException
 	{
 		if (bot.x < 0 || bot.x >= width || bot.y < 0 || bot.y >= height)
 			throw new IOException("Бот вне мира: (" + bot.x + ", " + bot.y + ")");
@@ -112,15 +112,14 @@ public final class SnapshotReader
 	private static boolean linkOk(int x, int y, int width, int height)
 	{
 		if (x < 0 || y < 0)
-			return true; // нет ссылки (restoreLinks проверяет обе координаты на > -1)
+			return true; // нет ссылки (World.setBots проверяет обе координаты на > -1)
 		return x < width && y < height;
 	}
 
 	/**
 	 * Читает файл снимка целиком, мир не трогает: при ошибке ничего не изменится.
-	 * @param owner мир, которому будут принадлежать боты (нужен только конструктору {@link Bot})
 	 */
-	public static Snapshot readSnapshot(File file, World owner) throws IOException
+	public static Snapshot readSnapshot(File file) throws IOException
 	{
 		try (ZipInputStream zip = new ZipInputStream(new FileInputStream(file)))
 		{
@@ -128,7 +127,7 @@ public final class SnapshotReader
 				throw new IOException("Пустой архив");
 			DataInputStream in = new DataInputStream(zip);
 			Header header = readHeader(in);
-			List<Bot> bots = readFrame(in, owner, header.width(), header.height());
+			List<BotData> bots = readFrame(in, header.width(), header.height());
 			if (bots == null)
 				bots = new ArrayList<>(); // снимок пустого мира
 			return new Snapshot(header.width(), header.height(), bots);

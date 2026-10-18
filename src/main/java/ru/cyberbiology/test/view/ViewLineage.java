@@ -3,7 +3,7 @@ package ru.cyberbiology.test.view;
 import java.awt.Color;
 import java.util.List;
 
-import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.stats.GenomeHash;
 
 /**
@@ -25,9 +25,9 @@ public class ViewLineage extends AbstractView
 	}
 
 	@Override
-	protected int aliveColor(Bot bot)
+	protected int aliveColor(Cells cells, int c)
 	{
-		return colorOf(GenomeHash.of(bot.mind));
+		return colorOf(GenomeHash.of(cells.mind, c * Cells.MIND_SIZE, Cells.MIND_SIZE));
 	}
 
 	/** Цвет по хешу генома: оттенок из хеша, насыщенность и яркость в пределах, где цвет не сливается с фоном и органикой. */

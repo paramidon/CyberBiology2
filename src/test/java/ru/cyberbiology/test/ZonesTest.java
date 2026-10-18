@@ -3,7 +3,6 @@ package ru.cyberbiology.test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -66,18 +65,16 @@ class ZonesTest
 	{
 		World world = new World(null, 3, height, 1);
 		world.setParams(p);
-		Bot bot = new Bot(world);
-		bot.x = 1;
-		bot.y = y;
-		bot.health = 500;
-		bot.mineral = mineral;
-		bot.alive = Bot.LV_ALIVE;
-		bot.direction = 0;
-		Arrays.fill(bot.mind, PHOTOSYNTHESIS);
-		world.matrix[1][y] = bot;
+		Bot bot = world.newBot(1, y);
+		bot.setHealth(500);
+		bot.setMineral(mineral);
+		bot.setAlive(Bot.LV_ALIVE);
+		bot.setDirection(0);
+		for (int i = 0; i < Bot.MIND_SIZE; i++)
+			bot.setGene(i, PHOTOSYNTHESIS);
 		world.runHeadless(1);
-		assertEquals(Bot.LV_ALIVE, bot.alive);
-		return new int[] {bot.health - 500 + p.stepCost, bot.mineral - mineral}; // + плата за ход
+		assertEquals(Bot.LV_ALIVE, bot.getAlive());
+		return new int[] {bot.getHealth() - 500 + p.stepCost, bot.getMineral() - mineral}; // + плата за ход
 	}
 
 	@Test

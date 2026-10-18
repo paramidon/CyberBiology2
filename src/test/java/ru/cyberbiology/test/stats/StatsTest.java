@@ -30,17 +30,13 @@ class StatsTest
 
 	static Bot put(World world, int x, int y, int alive, int health, int mineral, int r, int g, int b, int genomeFill)
 	{
-		Bot bot = new Bot(world);
-		bot.x = x;
-		bot.y = y;
-		bot.alive = alive;
-		bot.health = health;
-		bot.mineral = mineral;
-		bot.c_red = r;
-		bot.c_green = g;
-		bot.c_blue = b;
-		Arrays.fill(bot.mind, (byte) genomeFill);
-		world.matrix[x][y] = bot;
+		Bot bot = world.newBot(x, y);
+		bot.setAlive(alive);
+		bot.setHealth(health);
+		bot.setMineral(mineral);
+		bot.setColor(r, g, b);
+		for (int i = 0; i < Bot.MIND_SIZE; i++)
+			bot.setGene(i, (byte) genomeFill);
 		return bot;
 	}
 
@@ -91,8 +87,8 @@ class StatsTest
 			for (int y = 0; y < 20; y++)
 			{
 				Bot bot = put(world, x, y, Bot.LV_ALIVE, 10, 0, 0, 255, 0, 0);
-				bot.mind[0] = (byte) (x % 50);
-				bot.mind[1] = (byte) (y % 20); // 50 * 20 = 1000 различных пар, каждая дважды
+				bot.setGene(0, (byte) (x % 50));
+				bot.setGene(1, (byte) (y % 20)); // 50 * 20 = 1000 различных пар, каждая дважды
 			}
 		distinct = 50 * 20;
 		assertEquals(distinct, new StatsCollector().compute(world).distinctGenomes());

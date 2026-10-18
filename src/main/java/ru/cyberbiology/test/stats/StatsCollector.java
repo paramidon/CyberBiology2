@@ -3,6 +3,7 @@ package ru.cyberbiology.test.stats;
 import java.util.Arrays;
 
 import ru.cyberbiology.test.Bot;
+import ru.cyberbiology.test.Cells;
 import ru.cyberbiology.test.World;
 
 /**
@@ -138,24 +139,23 @@ public class StatsCollector
 		int minerals = 0;
 		int distinct = 0;
 		int mask = table.length - 1;
-		Bot[][] matrix = world.matrix;
-		for (int x = 0; x < world.width; x++)
+		final Cells s = world.cells;
+		final byte[] alive = s.alive;
 		{
-			Bot[] column = matrix[x];
-			for (int y = 0; y < world.height; y++)
+			for (int c = 0; c < s.size; c++)
 			{
-				Bot bot = column[y];
-				if (bot == null)
+				int a = alive[c];
+				if (a == 0)
 					continue;
-				if (bot.alive != Bot.LV_ALIVE)
+				if (a != Bot.LV_ALIVE)
 				{
 					organic++;
 					continue;
 				}
 				population++;
-				health += bot.health;
-				mineral += bot.mineral;
-				switch (dominantChannel(bot))
+				health += s.health[c];
+				mineral += s.mineral[c];
+				switch (dominantChannel(s.red[c], s.green[c], s.blue[c]))
 				{
 					case 0 -> predators++;
 					case 1 -> plants++;
@@ -167,7 +167,7 @@ public class StatsCollector
 					rehash();
 					mask = table.length - 1;
 				}
-				long h = GenomeHash.of(bot.mind) | 1L; // младший бит всегда 1, значит h != 0
+				long h = GenomeHash.of(s.mind, c * Cells.MIND_SIZE, Cells.MIND_SIZE) | 1L; // младший бит всегда 1, значит h != 0
 				int i = (int) (h >>> 1) & mask;
 				while (table[i] != 0 && table[i] != h)
 					i = (i + 1) & mask;
@@ -206,10 +206,10 @@ public class StatsCollector
 	 * Доминирующий канал цвета: 0 - красный (хищник), 1 - зеленый (фотосинтез), 2 - синий (минералы).
 	 * При равенстве приоритет у зеленого (стартовый «Адам» 170/170/170 - фотосинтетик), затем у красного.
 	 */
-	static int dominantChannel(Bot bot)
+	static int dominantChannel(int red, int green, int blue)
 	{
-		if (bot.c_green >= bot.c_red && bot.c_green >= bot.c_blue)
+		if (green >= red && green >= blue)
 			return 1;
-		return bot.c_red >= bot.c_blue ? 0 : 2;
+		return red >= blue ? 0 : 2;
 	}
 }

@@ -117,11 +117,11 @@ public class Bench
 	{
 		if (file.getParent() != null)
 			Files.createDirectories(file.getParent());
+		Cells s = world.cells;
 		int count = 0;
-		for (Bot[] column : world.matrix)
-			for (Bot b : column)
-				if (b != null)
-					count++;
+		for (int c = 0; c < s.size; c++)
+			if (!s.isEmpty(c))
+				count++;
 		try (DataOutputStream out = new DataOutputStream(
 				new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file)), 1 << 16)))
 		{
@@ -133,9 +133,10 @@ public class Bench
 			{
 				for (int x = 0; x < world.width; x++)
 				{
-					Bot b = world.matrix[x][y];
-					if (b == null)
+					int c = s.index(x, y);
+					if (s.isEmpty(c))
 						continue;
+					BotData b = BotData.of(s, c);
 					out.writeInt(b.adr);
 					out.writeInt(b.x);
 					out.writeInt(b.y);
@@ -146,10 +147,10 @@ public class Bench
 					out.writeInt(b.c_green);
 					out.writeInt(b.c_blue);
 					out.writeInt(b.direction);
-					out.writeInt(b.mprev != null ? b.mprev.x : -1);
-					out.writeInt(b.mprev != null ? b.mprev.y : -1);
-					out.writeInt(b.mnext != null ? b.mnext.x : -1);
-					out.writeInt(b.mnext != null ? b.mnext.y : -1);
+					out.writeInt(b.mprevX);
+					out.writeInt(b.mprevY);
+					out.writeInt(b.mnextX);
+					out.writeInt(b.mnextY);
 					out.write(b.mind);
 				}
 			}
@@ -168,9 +169,10 @@ public class Bench
 			int height = in.readInt();
 			int count = in.readInt();
 			World world = new World(null, width, height, seed);
+			java.util.List<BotData> bots = new java.util.ArrayList<>(count);
 			for (int i = 0; i < count; i++)
 			{
-				Bot b = new Bot(world);
+				BotData b = new BotData();
 				b.adr = in.readInt();
 				b.x = in.readInt();
 				b.y = in.readInt();
@@ -186,9 +188,9 @@ public class Bench
 				b.mnextX = in.readInt();
 				b.mnextY = in.readInt();
 				in.readFully(b.mind);
-				world.setBot(b);
+				bots.add(b);
 			}
-			world.restoreLinks();
+			world.setBots(bots);
 			world.wakeAllOrganic(); // дамп мог быть записан с лежащей органикой (LV_ORGANIC_HOLD)
 			if (runParams != null)
 				world.setParams(runParams);
@@ -344,16 +346,16 @@ public class Bench
 		{
 			int alive = 0;
 			int organic = 0;
-			for (Bot[] column : world.matrix)
-				for (Bot b : column)
-				{
-					if (b == null)
-						continue;
-					if (b.alive == Bot.LV_ALIVE)
-						alive++;
-					else
-						organic++;
-				}
+			Cells s = world.cells;
+			for (int c = 0; c < s.size; c++)
+			{
+				if (s.isEmpty(c))
+					continue;
+				if (s.alive[c] == Bot.LV_ALIVE)
+					alive++;
+				else
+					organic++;
+			}
 			return new Counts(alive, organic, world.width * world.height - alive - organic);
 		}
 

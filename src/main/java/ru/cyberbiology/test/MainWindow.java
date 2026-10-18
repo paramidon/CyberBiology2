@@ -445,7 +445,7 @@ public class MainWindow extends JFrame implements IWindow
     	try
     	{
     		// читаем до любых изменений: если файл плохой, идущий мир не страдает
-    		snapshot = SnapshotReader.readSnapshot(file, world);
+    		snapshot = SnapshotReader.readSnapshot(file);
     	}catch(IOException ex)
     	{
     		showError("Не удалось загрузить снимок " + file.getName() + ": " + ex.getMessage());

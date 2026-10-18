@@ -17,6 +17,10 @@ import ru.cyberbiology.test.prototype.gene.IBotGeneController;
  * Сравниваются результат (завершающая ли команда), состояние каждой клетки (включая связи многоклеточных
  * по координатам) и состояние генератора случайных чисел мира.
  *
+ * T14: оба пути работают с одними и теми же массивами {@link Cells}; обработчики gene/* идут через фасад
+ * {@link Bot} (интерфейс IBot), switch - напрямую. Совпадение с прежней объектной реализацией проверяют
+ * {@code GoldenHashTest} и {@code DeterminismTest}.
+ *
  * Запуск: {@code gradlew.bat test --tests "*BotDispatchTest*"}.
  */
 class BotDispatchTest
@@ -46,8 +50,8 @@ class BotDispatchTest
 			{
 				World a = randomWorld(trial, command, fixed);
 				World b = randomWorld(trial, command, fixed);
-				Bot botA = a.matrix[W / 2][centerY(trial)];
-				Bot botB = b.matrix[W / 2][centerY(trial)];
+				Bot botA = a.getBot(W / 2, centerY(trial));
+				Bot botB = b.getBot(W / 2, centerY(trial));
 
 				boolean endA;
 				IBotGeneController c = table[command];
@@ -55,7 +59,7 @@ class BotDispatchTest
 					endA = c.onGene(botA);
 				else
 				{
-					botA.botIncCommandAddress(botA, command); // как в прежнем Bot.step(): безусловный переход
+					botA.incCommandAddress(command); // как в прежнем Bot.step(): безусловный переход
 					endA = true;
 				}
 				boolean endB = botB.runCommand(command, fixed);
@@ -77,11 +81,11 @@ class BotDispatchTest
 			World b = randomWorld(trial, 0, true);
 			int x = W / 2;
 			int y = centerY(trial);
-			Bot orgA = a.matrix[x][y];
-			Bot orgB = b.matrix[x][y];
-			orgA.alive = Bot.LV_ORGANIC_SINK;
-			orgB.alive = Bot.LV_ORGANIC_SINK;
-			boolean movedA = orgA.botMove(orgA, 5, 1) == 2; // прежний код в Bot.step() для органики
+			Bot orgA = a.getBot(x, y);
+			Bot orgB = b.getBot(x, y);
+			orgA.setAlive(Bot.LV_ORGANIC_SINK);
+			orgB.setAlive(Bot.LV_ORGANIC_SINK);
+			boolean movedA = orgA.move(5, 1) == 2; // прежний код в Bot.step() для органики
 			boolean movedB = orgB.sink();
 			assertEquals(movedA, movedB, "опыт " + trial);
 			assertEquals(describe(a), describe(b), "опыт " + trial);
@@ -110,48 +114,43 @@ class BotDispatchTest
 				int kind = r.nextInt(10);
 				if (kind < 3)
 					continue; // пусто
-				Bot b = new Bot(world);
-				b.x = x;
-				b.y = y;
-				b.alive = kind < 5 ? (r.nextBoolean() ? Bot.LV_ORGANIC_SINK : Bot.LV_ORGANIC_HOLD) : Bot.LV_ALIVE;
+				int alive = kind < 5 ? (r.nextBoolean() ? Bot.LV_ORGANIC_SINK : Bot.LV_ORGANIC_HOLD) : Bot.LV_ALIVE;
+				world.cells.spawn(x, y);
+				Bot b = world.getBot(x, y);
+				b.setAlive(alive);
 				fill(b, r);
-				world.matrix[x][y] = b;
 			}
 		}
 		// проверяемый бот
 		int cx = W / 2;
 		int cy = centerY(trial);
-		Bot center = new Bot(world);
-		center.x = cx;
-		center.y = cy;
-		center.alive = Bot.LV_ALIVE;
+		world.cells.spawn(cx, cy);
+		Bot center = world.getBot(cx, cy);
 		fill(center, r);
-		center.mind[center.adr] = (byte) command;
-		world.matrix[cx][cy] = center;
+		center.setGene(center.getAdr(), command);
 		// цепочки многоклеточных: соседние по горизонтали живые боты, у каждого не больше одной связи в каждую сторону
 		for (int y = 0; y < H; y++)
 		{
 			for (int x = 0; x + 1 < W; x++)
 			{
-				Bot left = world.matrix[x][y];
-				Bot right = world.matrix[x + 1][y];
-				if (left != null && right != null && left.alive == Bot.LV_ALIVE && right.alive == Bot.LV_ALIVE
-						&& left.mnext == null && right.mprev == null && r.nextInt(3) == 0)
+				Bot left = world.getBot(x, y);
+				Bot right = world.getBot(x + 1, y);
+				if (left != null && right != null && left.getAlive() == Bot.LV_ALIVE && right.getAlive() == Bot.LV_ALIVE
+						&& left.getNext() == null && right.getPrev() == null && r.nextInt(3) == 0)
 				{
-					left.mnext = right;
-					right.mprev = left;
+					left.linkNext(right);
 				}
 			}
 		}
 		// родня: иногда сосед получает почти тот же геном
 		for (int i = 0; i < 3; i++)
 		{
-			Bot other = world.matrix[r.nextInt(W)][r.nextInt(H)];
-			if (other != null && other != center && r.nextBoolean())
+			Bot other = world.getBot(r.nextInt(W), r.nextInt(H));
+			if (other != null && !other.equals(center) && r.nextBoolean())
 			{
-				System.arraycopy(center.mind, 0, other.mind, 0, Bot.MIND_SIZE);
+				other.setMind(center.getMind());
 				if (r.nextBoolean())
-					other.mind[r.nextInt(Bot.MIND_SIZE)] = (byte) r.nextInt(Bot.MIND_SIZE);
+					other.setGene(r.nextInt(Bot.MIND_SIZE), r.nextInt(Bot.MIND_SIZE));
 			}
 		}
 		return world;
@@ -159,16 +158,16 @@ class BotDispatchTest
 
 	private static void fill(Bot b, SplittableRandom r)
 	{
-		b.adr = r.nextInt(Bot.MIND_SIZE);
+		b.setAdr(r.nextInt(Bot.MIND_SIZE));
 		// здоровье: и около порогов (деление 150, смерть), и большое
-		b.health = r.nextInt(4) == 0 ? r.nextInt(-20, 200) : r.nextInt(0, 1500);
-		b.mineral = r.nextInt(3) == 0 ? r.nextInt(0, 120) : r.nextInt(0, 1000);
-		b.direction = r.nextInt(8);
-		b.c_red = r.nextInt(256);
-		b.c_green = r.nextInt(256);
-		b.c_blue = r.nextInt(256);
+		b.setHealth(r.nextInt(4) == 0 ? r.nextInt(-20, 200) : r.nextInt(0, 1500));
+		b.setMineral(r.nextInt(3) == 0 ? r.nextInt(0, 120) : r.nextInt(0, 1000));
+		b.setDirection(r.nextInt(8));
+		int red = r.nextInt(256);
+		int green = r.nextInt(256);
+		b.setColor(red, green, r.nextInt(256));
 		for (int i = 0; i < Bot.MIND_SIZE; i++)
-			b.mind[i] = (byte) r.nextInt(Bot.MIND_SIZE);
+			b.setGene(i, r.nextInt(Bot.MIND_SIZE));
 	}
 
 	/** Полное состояние мира текстом (для понятного сообщения при расхождении). */
@@ -179,17 +178,18 @@ class BotDispatchTest
 		{
 			for (int x = 0; x < world.width; x++)
 			{
-				Bot b = world.matrix[x][y];
-				if (b == null)
+				Cells s = world.cells;
+				int c = s.index(x, y);
+				if (s.isEmpty(c))
 					continue;
-				sb.append('[').append(x).append(',').append(y).append("] pos=").append(b.x).append(',').append(b.y)
-						.append(" alive=").append(b.alive).append(" hp=").append(b.health).append(" min=")
-						.append(b.mineral).append(" adr=").append(b.adr).append(" dir=").append(b.direction)
-						.append(" rgb=").append(b.c_red).append('/').append(b.c_green).append('/').append(b.c_blue)
-						.append(" prev=").append(link(b.mprev)).append(" next=").append(link(b.mnext))
-						.append(" last=").append(b.lastStepGeneration).append(" org=").append(b.organicSince)
+				sb.append('[').append(x).append(',').append(y).append("] serial=").append(s.serial[c])
+						.append(" alive=").append(s.alive[c]).append(" hp=").append(s.health[c]).append(" min=")
+						.append(s.mineral[c]).append(" adr=").append(s.adr[c]).append(" dir=").append(s.direction[c])
+						.append(" rgb=").append(s.red[c]).append('/').append(s.green[c]).append('/').append(s.blue[c])
+						.append(" prev=").append(link(s, s.mprev[c])).append(" next=").append(link(s, s.mnext[c]))
+						.append(" last=").append(s.lastStep[c]).append(" org=").append(s.organicSince[c])
 						.append(" mind=");
-				for (byte g : b.mind)
+				for (byte g : s.genome(c))
 					sb.append(g).append(' ');
 				sb.append('\n');
 			}
@@ -197,8 +197,8 @@ class BotDispatchTest
 		return sb.toString();
 	}
 
-	private static String link(Bot b)
+	private static String link(Cells s, int c)
 	{
-		return b == null ? "-" : b.x + "," + b.y;
+		return c < 0 ? "-" : s.xOf(c) + "," + s.yOf(c);
 	}
 }

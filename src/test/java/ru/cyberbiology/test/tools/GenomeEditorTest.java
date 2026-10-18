@@ -164,9 +164,9 @@ class GenomeEditorTest
 			assertEquals(GenomeText.isCommand(v), !text.startsWith("переход"), "значение " + v);
 		}
 		// то же, что показывает осмотр
-		Bot bot = new Bot(new World(null, 10, 10, 1));
-		bot.mind[3] = 28;
-		assertTrue(BotInfo.describeCell(bot, 3).endsWith(GenomeText.describe(28)));
+		byte[] genome = new byte[Bot.MIND_SIZE];
+		genome[3] = 28;
+		assertTrue(BotInfo.describeCell(genome, 3).endsWith(GenomeText.describe(28)));
 	}
 
 	@Test
@@ -211,28 +211,28 @@ class GenomeEditorTest
 	void setGenomeChangesLivingBotOnly()
 	{
 		World world = worldWithBot(GenomePresets.adam());
-		Bot bot = world.matrix[10][10];
-		bot.adr = 7;
-		bot.health = 321;
+		Bot bot = world.getBot(10, 10);
+		bot.setAdr(7);
+		bot.setHealth(321);
 		byte[] edited = sample();
 		edited[0] = 70; // вне диапазона приводится к 0..63
 		assertTrue(WorldEdits.setGenome(world, bot, edited));
 		byte[] expected = GenomeText.normalized(edited);
-		assertArrayEquals(expected, bot.mind);
-		assertEquals(7, bot.adr);
-		assertEquals(321, bot.health);
+		assertArrayEquals(expected, bot.getMind());
+		assertEquals(7, bot.getAdr());
+		assertEquals(321, bot.getHealth());
 
 		// органика, пустая клетка, бот не на своем месте
-		Bot organic = new Bot(world);
-		organic.x = 3;
-		organic.y = 3;
-		organic.alive = Bot.LV_ORGANIC_SINK;
-		world.setBot(organic);
+		Bot organic = world.newBot(3, 3);
+		organic.setAlive(Bot.LV_ORGANIC_SINK);
 		assertFalse(WorldEdits.setGenome(world, organic, edited));
-		bot.deleteBot(bot);
-		byte[] before = bot.mind.clone();
+		bot.delete();
+		assertFalse(bot.exists());
 		assertFalse(WorldEdits.setGenome(world, bot, GenomePresets.adam()), "стертый бот");
-		assertArrayEquals(before, bot.mind);
+		// на освободившуюся клетку поставили другого бота: геном применяется только к «тому же» боту
+		Bot other = WorldEdits.placeBot(world, 10, 10, GenomePresets.adam());
+		assertFalse(WorldEdits.setGenome(world, bot, edited), "новый бот на месте стертого");
+		assertArrayEquals(GenomePresets.adam(), other.getMind());
 		assertFalse(WorldEdits.setGenome(world, null, edited));
 		assertThrows(IllegalArgumentException.class, () -> WorldEdits.setGenome(world, bot, new byte[5]));
 	}
@@ -243,7 +243,7 @@ class GenomeEditorTest
 		World world = worldWithBot(GenomePresets.adam());
 		world.start();
 		world.pause();
-		Bot bot = world.matrix[10][10];
+		Bot bot = world.getBot(10, 10);
 		byte[] edited = GenomePresets.predator();
 		AtomicBoolean ok = new AtomicBoolean();
 		CountDownLatch applied = new CountDownLatch(1);
@@ -273,8 +273,8 @@ class GenomeEditorTest
 		World world = new World(null, 40, 20, 1);
 		Bot prey = WorldEdits.placeBot(world, 21, 10, GenomePresets.adam());
 		Bot bot = WorldEdits.placeBot(world, 20, 10, GenomePresets.adam());
-		bot.direction = 3; // вправо: жертва прямо перед ним
-		prey.health = 100;
+		bot.setDirection(3); // вправо: жертва прямо перед ним
+		prey.setHealth(100);
 		byte[] predator = GenomePresets.predator();
 		world.setTargetGenerationsPerSecond(Double.POSITIVE_INFINITY);
 		world.start();
@@ -283,7 +283,7 @@ class GenomeEditorTest
 		world.enqueue(w ->
 		{
 			WorldEdits.setGenome(w, bot, predator);
-			bot.adr = 0;
+			bot.setAdr(0);
 		});
 		waitFor(world, w -> { });
 		world.resume();
@@ -291,7 +291,7 @@ class GenomeEditorTest
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		while (!preyGone.get() && System.nanoTime() < deadline)
 		{
-			waitFor(world, w -> preyGone.set(w.matrix[21][10] != prey));
+			waitFor(world, w -> preyGone.set(w.getBot(21, 10) != prey));
 			try
 			{
 				Thread.sleep(10);
@@ -315,7 +315,7 @@ class GenomeEditorTest
 		World world = new World(null, 30, 20, 1);
 		int placed = WorldEdits.placeBots(world, List.of(new Cell(4, 4), new Cell(5, 4)), buffer.asPreset());
 		assertEquals(2, placed);
-		assertArrayEquals(custom, world.matrix[4][4].mind);
-		assertArrayEquals(custom, world.matrix[5][4].mind);
+		assertArrayEquals(custom, world.getBot(4, 4).getMind());
+		assertArrayEquals(custom, world.getBot(5, 4).getMind());
 	}
 }

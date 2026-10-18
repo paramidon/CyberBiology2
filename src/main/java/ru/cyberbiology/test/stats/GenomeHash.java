@@ -19,15 +19,21 @@ public final class GenomeHash
 	/** Хеш массива байт (любой длины; для генома из 64 байт - 8 чтений по 8 байт). */
 	public static long of(byte[] genome)
 	{
-		long h = 0x9E3779B97F4A7C15L ^ genome.length;
-		int words = genome.length >> 3;
+		return of(genome, 0, genome.length);
+	}
+
+	/** Хеш участка массива: {@code length} байт с {@code offset} (геном клетки мира - в общем массиве {@code Cells.mind}). */
+	public static long of(byte[] data, int offset, int length)
+	{
+		long h = 0x9E3779B97F4A7C15L ^ length;
+		int words = length >> 3;
 		for (int i = 0; i < words; i++)
 		{
-			long w = (long) LONGS.get(genome, i << 3);
+			long w = (long) LONGS.get(data, offset + (i << 3));
 			h = mix(h ^ w) + 0x9E3779B97F4A7C15L;
 		}
-		for (int i = words << 3; i < genome.length; i++) // хвост, если длина не кратна 8
-			h = mix(h ^ genome[i]) + 0x9E3779B97F4A7C15L;
+		for (int i = words << 3; i < length; i++) // хвост, если длина не кратна 8
+			h = mix(h ^ data[offset + i]) + 0x9E3779B97F4A7C15L;
 		return mix(h);
 	}
 

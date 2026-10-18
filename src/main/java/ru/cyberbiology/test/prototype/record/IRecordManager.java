@@ -2,7 +2,7 @@ package ru.cyberbiology.test.prototype.record;
 
 import java.io.File;
 
-import ru.cyberbiology.test.prototype.IBot;
+import ru.cyberbiology.test.Cells;
 
 public interface IRecordManager
 {
@@ -23,7 +23,8 @@ public interface IRecordManager
 
 	public boolean stopRecording();
 
-	public void writeBot(IBot bot, int x, int y);
+	/** Записать в текущий кадр бота из клетки c */
+	public void writeBot(Cells cells, int c);
 
 	//public void save(File selectedFile);
 
