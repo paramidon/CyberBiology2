@@ -25,3 +25,8 @@ or, after build:
 ```bash
 java -jar build/libs/world.jar
 ```
+
+## Documentation
+
+- [Roadmap](docs/ROADMAP.md)
+- [Evolution roadmap](docs/EVOLUTION_ROADMAP.md)
